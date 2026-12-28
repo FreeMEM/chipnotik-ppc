@@ -2,8 +2,25 @@
 
 Meta: Chipnotik entero en AmigaOS 4.1 y MorphOS, y que Tachyon le pase las canciones que se pulsen en una web.
 
-1. **Que suene algo, por el camino corto.** Chipnotik ya se compila a WebAssembly. Pasar ese WebAssembly a C con `wasm2c` (wabt) y compilarlo con el gcc cruzado de cada sistema. Primer programa: de una canción a un WAV, sin ventana. Es una idea sin probar: si no sale, se apunta por qué y se va al paso 2.
+1. **Que suene algo, por el camino corto.** *Hecho, en máquinas emuladas.* Chipnotik compilado a WebAssembly, pasado a C con `wasm2c` y compilado con el gcc de cada sistema: de una canción a un WAV, sin ventana. Suena igual que en Linux. Es solo un paso intermedio: el programa sale enorme. Resultados y trampas, en [CAMINO_CORTO.md](CAMINO_CORTO.md).
 2. **Que Pacto genere PowerPC.** Pacto usa LLVM, que ya sabe hacer código `ppc32`. Falta el destino en `compilador/llvm` y, sobre todo, su biblioteca de apoyo (`compilador/rt`, en Rust), porque Rust no conoce ni AmigaOS 4 ni MorphOS. Estudiarlo y proponerlo antes de empezar.
 3. **Medir.** Cuánta CPU pide cada máquina imitada. Decide si basta el paso 1 o hace falta el 2, y qué consolas se dejan fuera.
 4. **Sonido en directo** por AHI, y ventana. SDL existe en los dos sistemas: ver si sirve la de Chipnotik antes de hacer otra.
 5. **Que se deje mandar.** Un puerto ARexx (abrir, parar, seguir, siguiente, qué suena), con las mismas órdenes que el de 68k. Es lo que usará Tachyon.
+6. **La música de la web, dentro del programa**, como en el Chipnotik de Linux: una ventana con dos sitios, "Tu música" y "En la web", con la misma lista, el mismo buscador y los mismos mandos.
+   - Al pulsar una canción se baja y suena. Lo bajado se guarda en la carpeta de música, en "de la web", con las carpetas de Modland; si pide ficheros de al lado, se bajan también. Se pide poco y con pausas.
+   - Los filtros los da la web. Su dirección es un ajuste: no está en el código.
+   - Las demos son vídeos: se pasan a Tachyon o al navegador del sistema.
+   - Lo que habla con la web saldrá de Chipnotik. Lo de aquí es el https de cada sistema: AmiSSL en AmigaOS 4 y la OpenSSL de MorphOS.
+
+## Seguridad de la conexión
+
+- Solo https y comprobando el certificado. Si no se puede comprobar, no se conecta y se explica.
+- Nada de lo que llega es de fiar: tope de tamaño para cada respuesta y cada fichero, y se comprueban líneas, números y longitudes.
+- Nombres de fuera: ni `..`, ni rutas absolutas, ni dos puntos (`SYS:` es una ruta), ni caracteres de control. Solo se escribe dentro de "de la web", y nunca encima de otro fichero.
+- Lo bajado son datos: el código que traen algunas canciones solo corre en el procesador imitado, nunca en la máquina.
+- A Tachyon o al navegador solo se le pasan direcciones hechas con un número comprobado, nunca una orden de shell con textos de fuera.
+- El puerto ARexx tampoco se fía de lo que recibe.
+- Las comprobaciones de límites de memoria no se quitan.
+- Ni claves ni contraseñas en el repositorio, y el programa no guardará la contraseña de nadie.
+- Se prueba con respuestas estropeadas, cortadas y enormes, además de con las buenas.

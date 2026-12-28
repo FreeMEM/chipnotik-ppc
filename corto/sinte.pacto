@@ -1,0 +1,25 @@
+module bibliotecas.sinte level 1
+
+// Ocupa el sitio de bibliotecas/sinte.pacto de Chipnotik mientras no haya un sintetizador MIDI en AmigaOS 4 ni en
+// MorphOS: nunca se abre ninguno, así que los MIDI se conocen pero no suenan. Lo demás no llega a llamarse.
+
+/// Un sintetizador que no existe.
+pub type Sinte { canales: U64 }
+
+/// Nunca hay ninguno.
+pub fn abrir(frecuencia: U32) -> Option[Sinte] { let _f = frecuencia; None }
+
+/// No manda nada.
+pub fn manda(s: ref Sinte, estado: U8, a: U8, b: U8) { let _s = s.canales; let _e = estado; let _a = a; let _b = b; }
+
+/// No manda nada.
+pub fn largo(s: ref Sinte, d: ref List[U8]) { let _s = s.canales; let _d = d.len(); }
+
+/// Deja el sonido como estaba.
+pub fn suena(s: ref Sinte, sale: mut List[F32], desde: U64, n: U64, fuerza: F32) {
+    let _s = s.canales; let _d = desde; let _n = n; let _f = fuerza;
+    if sale.len() > 0 { sale[0] += 0.0; }
+}
+
+/// Ningún canal suena.
+pub fn asoma(s: ref Sinte, canal: U64) -> F32 { let _s = s.canales; let _c = canal; 0.0 }

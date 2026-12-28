@@ -9,7 +9,8 @@ a AmigaOS 4.1 y MorphOS, con el mismo código.
 
 ## Cómo va
 
-Acaba de empezar: todavía no hay nada que descargar. Pacto aún no sabe hacer programas para PowerPC, y esa es la parte grande del
+Acaba de empezar: todavía no hay nada que descargar. Una primera prueba pasa canciones a WAV en AmigaOS 4 y MorphOS emulados, y
+suenan igual que en Linux ([cómo](docs/CAMINO_CORTO.md)); es un rodeo, y el programa sale enorme. Pacto aún no sabe hacer programas para PowerPC, y esa es la parte grande del
 trabajo. Los pasos están en [docs/PLAN.md](docs/PLAN.md).
 
 ## Qué hará

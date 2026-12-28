@@ -4,3 +4,4 @@
 *.lha
 /CLAUDE.local.md
 /AGENTS.local.md
+__pycache__/
