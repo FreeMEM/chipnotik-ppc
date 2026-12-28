@@ -7,8 +7,10 @@ Los ficheros van en un CD, "CORTO:". Los pasos, en orden:
     orden:TEXTO        lanza esa orden y espera; enseña lo que diga
     lanza:TEXTO        la lanza y sigue. Lo que diga queda en RAM:dice
     lee:RUTA           enseña un fichero de allí
+    pon:FICHERO=RUTA   deja allí uno de aquí
     foto:X.png  espera:SEGUNDOS  teclas:a,ret,ctrl-f...  graba:X.wav  para
-    raton:DX,DY        mueve el ratón eso, desde donde esté       boton:N (1 izquierdo, 2 central, 4 derecho, 0 suelta)
+    raton:DX,DY        mueve el ratón eso, desde donde esté, poco a poco para que el sistema no lo acelere
+    boton:N (1 izquierdo, 2 central, 4 derecho, 0 suelta)
     rueda:N
 
 La máquina se arranca con las mismas variables que pruebas/maquina.py."""
@@ -85,6 +87,9 @@ def main():
                 elif que == "lee":
                     d = m.get(x)
                     print(f"--- {x}\n" + ("(no está)" if d is None else d.decode("utf-8", "replace")))
+                elif que == "pon":
+                    de, _, a = x.partition("=")
+                    print("pon ->", m.put(a, Path(de).read_bytes()))
                 elif que == "foto":
                     monitor(tmp, f"screendump {tmp}/foto.ppm", 3)
                     time.sleep(0.5)
@@ -96,7 +101,14 @@ def main():
                         monitor(tmp, f"sendkey {k}", 0.2)
                         time.sleep(0.2)
                 elif que == "raton":
-                    monitor(tmp, "mouse_move " + x.replace(",", " "), 0.2)
+                    dx, dy = map(int, x.split(","))
+                    n = max(abs(dx), abs(dy), 1)
+                    with socket.socket(socket.AF_UNIX) as c:
+                        c.connect(str(tmp / "monitor"))
+                        for i in range(n):
+                            c.sendall(b"mouse_move %d %d\n" % (dx * (i + 1) // n - dx * i // n, dy * (i + 1) // n - dy * i // n))
+                            time.sleep(0.004)
+                        time.sleep(0.3)
                 elif que == "rueda":
                     monitor(tmp, f"mouse_move 0 0 {x}", 0.2)
                 elif que == "boton":

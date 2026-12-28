@@ -205,6 +205,7 @@ struct PactoVentana {
     int32_t x, y, an, al;                                // cómo estaba antes de llenar la pantalla
     ULONG seg, mic;                                      // el clic de antes, para los dobles
     int32_t veces;
+    bool dentro;                                         // el último clic ha sido dentro, no en el borde
     char titulo[256];
     char soltado[1024];                                  // la ruta, como la escribe el sistema
     char soltado8[2048];                                 // y en UTF-8
@@ -330,7 +331,7 @@ static int32_t tecla(UWORD c) {
 }
 
 static int32_t de_intuition(PactoVentana *v, struct IntuiMessage *m, int32_t *d) {
-    int32_t x = m->MouseX - v->w->BorderLeft, y = m->MouseY - v->w->BorderTop, k;
+    int32_t x = m->MouseX - v->w->BorderLeft, y = m->MouseY - v->w->BorderTop, k, t[2];
     switch (m->Class) {
     case IDCMP_CLOSEWINDOW: return 1;
     case IDCMP_NEWSIZE: return 6;
@@ -353,6 +354,12 @@ static int32_t de_intuition(PactoVentana *v, struct IntuiMessage *m, int32_t *d)
         d[0] = x; d[1] = y;
         d[2] = k == IECODE_LBUTTON ? 1 : k == IECODE_RBUTTON ? 3 : 2;
         d[3] = !(m->Code & IECODE_UP_PREFIX);
+        // Un clic en el borde también llega: no es del programa, ni el soltar que le sigue.
+        if (d[3]) {
+            pacto_sdl_tamano(v, t);
+            v->dentro = x >= 0 && y >= 0 && x < t[0] && y < t[1];
+        }
+        if (!v->dentro) return 0;
         if (d[3]) {
             v->veces = d[2] == 1 && DoubleClick(v->seg, v->mic, m->Seconds, m->Micros) ? v->veces + 1 : 1;
             v->seg = d[2] == 1 ? m->Seconds : 0; v->mic = m->Micros;

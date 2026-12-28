@@ -29,7 +29,7 @@ trozos = ["bibliotecas/letras_puente.c"]
 motivo = "Dibujar letras bien es años de trabajo. Viene con los dos compiladores."
 [biblioteca.freetype2.amigaos4]
 cflags = ["-I/opt/ppc-amigaos/ppc-amigaos/SDK/local/common/include/freetype2"]
-libs = ["-lfreetype"]
+libs = ["-lfreetype", "-lpng", "-lbz2", "-lz"]
 [biblioteca.freetype2.morphos]
 cflags = ["-I/gg/usr/local/include", "-I/gg/usr/local/include/freetype2"]
 libs = ["-L/gg/usr/local/lib", "-lfreetype"]

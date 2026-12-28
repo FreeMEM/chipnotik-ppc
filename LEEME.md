@@ -9,9 +9,9 @@ a AmigaOS 4.1 y MorphOS, con el mismo código.
 
 ## Cómo va
 
-Acaba de empezar: todavía no hay nada que descargar. Una primera prueba pasa canciones a WAV en AmigaOS 4 y MorphOS emulados, y
-suenan igual que en Linux ([cómo](docs/CAMINO_CORTO.md)); es un rodeo, y el programa sale enorme. Pacto aún no sabe hacer programas para PowerPC, y esa es la parte grande del
-trabajo. Los pasos están en [docs/PLAN.md](docs/PLAN.md).
+Todavía no hay nada que descargar. Chipnotik ya se abre, con su ventana, en AmigaOS 4 y MorphOS emulados, compilado por Pacto
+directamente para PowerPC. En AmigaOS 4 suena igual que en Linux; en el MorphOS emulado el sonido directo se corta, y parece cosa del
+emulador ([detalles](docs/VENTANA_Y_SONIDO.md)). Falta probarlo en una máquina real. Los pasos están en [docs/PLAN.md](docs/PLAN.md).
 
 ## Qué hará
 

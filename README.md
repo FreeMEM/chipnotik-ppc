@@ -9,9 +9,10 @@ to AmigaOS 4.1 and MorphOS, with the same code.
 
 ## Status
 
-Just started: there is nothing to download yet. A first test turns songs into WAV files on emulated AmigaOS 4 and MorphOS, and
-they sound the same as on Linux ([how](docs/CAMINO_CORTO.md), in Spanish); it is a detour, and the program comes out huge. Pacto cannot build PowerPC programs so far, and that is the big part of the job.
-The steps are in [docs/PLAN.md](docs/PLAN.md) (in Spanish).
+There is nothing to download yet. Chipnotik already opens, with its window, on emulated AmigaOS 4 and MorphOS, compiled by Pacto
+straight to PowerPC. On AmigaOS 4 it sounds the same as on Linux; on emulated MorphOS live sound breaks up, apparently because of the
+emulator ([details](docs/VENTANA_Y_SONIDO.md), in Spanish). It has not been tried on real hardware. The steps are in
+[docs/PLAN.md](docs/PLAN.md) (in Spanish).
 
 ## What it will do
 
