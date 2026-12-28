@@ -98,6 +98,8 @@ def main():
     k, n = map(int, a.trozo.split("/"))
     canciones = [x for x in a.a.read_text().splitlines() if x][k - 1::n]
     musica, exe, con = a.b.resolve(), a.exe.resolve(), a.con.split()
+    if faltan := [c for c in canciones if not (musica / c).is_file()]:
+        sys.exit(f"no están en {musica}: {len(faltan)} de {len(canciones)}, como {faltan[0]}")
 
     def par(c):
         if a.estropea is None:
@@ -105,12 +107,14 @@ def main():
         with tempfile.TemporaryDirectory(dir=R / "build") as d:
             n = estropea(musica / c, Path(d), a.estropea)
             return c, toca(NATIVO, d, n, a.segundos, (), 20), toca(exe, d, n, a.segundos, con, a.tiempo)
-    iguales, malas, lento = 0, 0, []
+    iguales, malas, fallan, lento = 0, 0, 0, []
     with cf.ThreadPoolExecutor(a.hilos) as e:
         for c, (w0, d0, _), (w1, d1, t1) in e.map(par, canciones):
             lento.append((t1, c))
-            if w0 == w1 and d0 == d1:
+            # Fallar los dos igual solo está bien con ficheros estropeados: las de la lista suenan aquí.
+            if w0 == w1 and d0 == d1 and (w0 is not None or a.estropea is not None):
                 iguales += 1
+                fallan += w0 is None
                 continue
             malas += 1
             if w0 is None or w1 is None or len(w0) != len(w1):
@@ -121,7 +125,7 @@ def main():
             print(f"DISTINTO  {c}: {sum(x > 0 for x in dif)} muestras de {len(dif)}, la que más {max(dif)}, la primera la "
                   f"{next((i for i, x in enumerate(dif) if x), -1)}" + ("" if d0 == d1 else f"\n    aquí: {d0}\n    allí: {d1}"))
     lento.sort(reverse=True)
-    print(f"{iguales} iguales, {malas} distintas, de {a.segundos} s cada una. La más lenta: {lento[0][0]:.1f} s, {lento[0][1]}")
+    print(f"{iguales} iguales ({fallan} fallan aquí y allí), {malas} distintas, de {a.segundos} s cada una. La más lenta: {lento[0][0]:.1f} s, {lento[0][1]}")
     return 1 if malas else 0
 
 

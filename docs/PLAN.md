@@ -3,8 +3,8 @@
 Meta: Chipnotik entero en AmigaOS 4.1 y MorphOS, y que Tachyon le pase las canciones que se pulsen en una web.
 
 1. **Que suene algo, por el camino corto.** *Hecho, en máquinas emuladas.* Chipnotik compilado a WebAssembly, pasado a C con `wasm2c` y compilado con el gcc de cada sistema: de una canción a un WAV, sin ventana. Suena igual que en Linux. Es solo un paso intermedio: el programa sale enorme. Resultados y trampas, en [CAMINO_CORTO.md](CAMINO_CORTO.md).
-2. **Que Pacto genere PowerPC.** Pacto usa LLVM, que ya sabe hacer código `ppc32`. Falta el destino en `compilador/llvm` y, sobre todo, su biblioteca de apoyo (`compilador/rt`, en Rust), porque Rust no conoce ni AmigaOS 4 ni MorphOS. Estudiarlo y proponerlo antes de empezar.
-3. **Medir.** Cuánta CPU pide cada máquina imitada. Decide si basta el paso 1 o hace falta el 2, y qué consolas se dejan fuera.
+2. **Que Pacto genere PowerPC.** *Primera versión, en máquinas emuladas.* Pacto da el programa directamente, y suena igual que en Linux. Su biblioteca de apoyo, que está en Rust, se ha reescrito en C para estos sistemas. Falta acabarla y fusionar la rama en Pacto. Resultados, en [PACTO_DIRECTO.md](PACTO_DIRECTO.md).
+3. **Medir.** Cuánta CPU pide cada máquina imitada. Decide qué consolas se dejan fuera. Necesita una máquina real.
 4. **Sonido en directo** por AHI, y ventana. SDL existe en los dos sistemas: ver si sirve la de Chipnotik antes de hacer otra.
 5. **Que se deje mandar.** Un puerto ARexx (abrir, parar, seguir, siguiente, qué suena), con las mismas órdenes que el de 68k. Es lo que usará Tachyon.
 6. **La música de la web, dentro del programa**, como en el Chipnotik de Linux: una ventana con dos sitios, "Tu música" y "En la web", con la misma lista, el mismo buscador y los mismos mandos.
