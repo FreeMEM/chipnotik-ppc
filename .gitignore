@@ -1,0 +1,6 @@
+/build/
+*.o
+*.wasm
+*.lha
+/CLAUDE.local.md
+/AGENTS.local.md
