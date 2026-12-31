@@ -13,6 +13,7 @@ Meta: Chipnotik entero en AmigaOS 4.1 y MorphOS, y que Tachyon le pase las canci
    - Las demos son vídeos: se abren en el navegador del sistema.
    - Lo que habla con la web sale de Chipnotik. Lo de aquí es el https de cada sistema: AmiSSL en AmigaOS 4 y la OpenSSL de MorphOS.
 7. **Una versión que se pueda bajar.** *La 0.3.0.* Un `.lha` para cada sistema, que hace `paquete.sh`. Lo siguiente es probarla en máquinas de verdad.
+8. **La siguiente versión.** Las canciones de Silmarils (`.mok`) cierran la 0.3.0, en los dos sistemas: llevan tres voces, y Chipnotik leía cuatro. Se arregla en Chipnotik. Y aquí, `lanzador.c` dice siempre que el fallo es del cajón de la música, aunque sea de una canción: tiene que distinguirlos.
 
 ## Seguridad de la conexión
 
