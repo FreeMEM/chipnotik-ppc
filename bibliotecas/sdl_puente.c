@@ -104,7 +104,10 @@ static uint64_t micros(void) {
     return t / f * 1000000 + t % f * 1000000 / f;
 }
 
+static PactoVentana *la_unica;                           // la que hay abierta
+
 static void cierra_todo(void) {
+    pacto_sdl_cierra(la_unica);                          // si el programa acaba de golpe, sigue ahí: sin dueño, pulsar en ella puede tirar la máquina
     if (reloj) {
         if (pidiendo) { AbortIO((struct IORequest *)reloj); WaitIO((struct IORequest *)reloj); }
 #ifdef __amigaos4__
@@ -259,8 +262,6 @@ static bool abre_w(PactoVentana *v, int32_t an, int32_t al) {
     if (v->puerto) v->app = AddAppWindow(0, 0, v->w, v->puerto, TAG_DONE);      // (sin escritorio no hay iconos que soltar)
     return true;
 }
-
-static PactoVentana *la_unica;                           // la que hay abierta
 
 PactoVentana *pacto_sdl_abre(const uint8_t *titulo, int32_t an, int32_t al) {
     PactoVentana *v;

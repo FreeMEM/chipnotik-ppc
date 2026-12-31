@@ -276,6 +276,7 @@ int main(int argc, char **argv) {
     snprintf(sale, sizeof sale, "T:chipnotik-%lx", (unsigned long)FindTask(NULL));
     for (;;) {
         LONG rc;
+        r = 0;
         deja_canciones();
         rc = abre(orden, sale);
         if (rc == 0 && lee_linea(sale, "carpeta:", otra, sizeof otra)) {
@@ -288,11 +289,22 @@ int main(int argc, char **argv) {
             }
         }
         if (rc) {
-            // Por qué ha fallado es lo último que dijo.
+            r = 10;
+            // Un fallo del programa, con una canción casi siempre: no tiene que ver con el cajón de la música, y ese no se cambia solo.
+            if (lee_linea(sale, "fallo en ejecuci\xC3\xB3n", otra, sizeof otra)) {
+                LONG v;
+                de_utf8(otra);
+                snprintf(queja, sizeof queja, "Chipnotik ha fallado y se ha cerrado.\nSi te pasa con una canci\xF3n, no la abras y cu\xE9ntalo en\nhttps://github.com/FreeMEM/chipnotik-ppc/issues\n\nEl error: %.300s", otra);
+                if (lee_linea(sale, "  --> ", otra, sizeof otra)) { de_utf8(otra); junta(queja, sizeof queja, "\n"); junta(queja, sizeof queja, otra); }
+                *antes = 0;
+                if (!(v = pregunta(queja, "Abrir otra vez|Abrir con el caj\xF3n \"Musica\"|Salir"))) break;
+                if (v == 2 && primera_carpeta()) apunta();
+                continue;
+            }
+            // Si no, es que no ha podido empezar en ese cajón. Por qué, es lo último que dijo.
             if (!lee_linea(sale, "main termin\xC3\xB3 con error: ", otra, sizeof otra) && !lee_linea(sale, "", otra, sizeof otra)) strcpy(otra, "no ha dicho por qu\xC3\xA9");
             de_utf8(otra);
             snprintf(queja, sizeof queja, "Chipnotik ha fallado en este caj\xF3n:\n%s\n\nTiene que poder escribirse en \xE9l.\nEl error: %s", carpeta, otra);
-            r = 10;
             if (*antes) {
                 // En la que se acaba de elegir no se abre: se vuelve a la de antes.
                 di(queja);

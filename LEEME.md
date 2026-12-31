@@ -23,7 +23,7 @@ el MorphOS emulado el sonido se corta, al parecer por el emulador ([detalles](do
 
 ## Qué hace
 
-- Toca los mismos formatos que Chipnotik 0.3.0, y enseña sus ondas y sus patrones. Los MIDI no suenan.
+- Toca los mismos formatos que Chipnotik 0.3.1, y enseña sus ondas y sus patrones. Los MIDI no suenan.
 - Trae la música de [chipnotik.freemem.space](https://chipnotik.freemem.space): se busca, se pulsa y suena. La conexión va cifrada y se
   comprueba con quién se habla ([cómo](docs/WEB.md)).
 - Se deja mandar por ARexx, para que un navegador como [Tachyon](https://github.com/FreeMEM/tachyon) le pase una canción
