@@ -7,18 +7,33 @@
 It takes [Chipnotik](https://github.com/FreeMEM/chipnotik), which plays the music of 8 and 16-bit computers and consoles on Linux,
 to AmigaOS 4.1 and MorphOS, with the same code.
 
-## Status
+## Download
 
-Just started: there is nothing to download yet. A first test turns songs into WAV files on emulated AmigaOS 4 and MorphOS, and
-they sound the same as on Linux ([how](docs/CAMINO_CORTO.md), in Spanish); it is a detour, and the program comes out huge. Pacto cannot build PowerPC programs so far, and that is the big part of the job.
-The steps are in [docs/PLAN.md](docs/PLAN.md) (in Spanish).
+[Releases](https://github.com/FreeMEM/chipnotik-ppc/releases/latest) has one `.lha` for each system. Unpack it, copy the "Chipnotik" drawer
+wherever you like and open its icon. To remove it, delete it.
 
-## What it will do
+| | AmigaOS 4 | MorphOS |
+|---|---|---|
+| Needs | 4.1 Final Edition | 3.20 or later |
+| For music from the web | [AmiSSL](https://aminet.net/package/util/libs/AmiSSL-v6-OS4) 6.1 or later | nothing else |
 
-- Play the same formats as Chipnotik, as far as each machine's CPU allows.
-- Take orders through ARexx, so that a browser such as [Tachyon](https://github.com/FreeMEM/tachyon) can hand it a song.
+**It has only been tried on an emulator.** Nobody has tried it on real hardware yet: we do not know if it is fast enough, and on emulated
+MorphOS the sound breaks up, apparently because of the emulator ([details](docs/VENTANA_Y_SONIDO.md), in Spanish). If you try it, tell us
+how it goes in [Issues](https://github.com/FreeMEM/chipnotik-ppc/issues).
+
+The window is in Spanish for now.
+
+## What it does
+
+- Plays the same formats as Chipnotik 0.3.0, and shows their waves and patterns. MIDI files make no sound.
+- Brings the music of [chipnotik.freemem.space](https://chipnotik.freemem.space): search, press and it plays. The connection is encrypted
+  and it checks who it is talking to ([how](docs/WEB.md), in Spanish).
+- Takes orders through ARexx, so that a browser such as [Tachyon](https://github.com/FreeMEM/tachyon) can hand it a song
+  ([commands](docs/AREXX.md), in Spanish).
 
 It comes without songs: there are thousands on [Modland](https://modland.com) and [Aminet](https://aminet.net).
+
+What is missing is in [docs/PLAN.md](docs/PLAN.md) (in Spanish).
 
 ## License
 

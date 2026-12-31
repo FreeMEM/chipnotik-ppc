@@ -1,0 +1,80 @@
+Chipnotik @VERSION@ para @SISTEMA@
+==================================
+
+Toca la música de los ordenadores y consolas de 8 y 16 bits: módulos de
+Amiga, SID, AY, NSF, SPC, VGM y muchos más. Es el mismo Chipnotik de
+Linux, llevado a PowerPC.
+
+ESTA VERSIÓN SOLO SE HA PROBADO EN UN EMULADOR (@PROBADO@).
+En una máquina de verdad no la ha probado nadie todavía. Si la pruebas,
+cuenta cómo va en https://github.com/FreeMEM/chipnotik-ppc/issues
+
+Hace falta
+----------
+
+@NECESITA@
+- AHI, para el sonido, con la unidad 0 puesta.
+- Una pantalla de 24 o 32 bits de color.
+- Para la música de la web: conexión a internet y @CIFRADO@.
+
+Instalar
+--------
+
+Copia el cajón "Chipnotik" donde quieras y abre su icono. Para quitarlo,
+borra el cajón y ENVARC:Chipnotik.
+
+La primera vez crea a su lado el cajón "Musica", y ahí guarda la lista de
+canciones y las que le sueltes en la ventana. Para usar otro cajón, pulsa
+"Elegir carpeta" o suéltalo en la ventana: se acuerda para la próxima vez.
+Tiene que poder escribirse en él, y no puede ser un disco entero.
+
+Manejo
+------
+
+Escribir busca. Intro toca la elegida y el espacio hace pausa. Las flechas
+de los lados saltan diez segundos. F11 llena la pantalla.
+
+Con Mayús, las flechas de los lados cambian de canción dentro del fichero.
+Con Control, las de los lados cambian de fichero y las otras, el volumen.
+
+  Control+E  pasa a la música de la web, o vuelve
+  Control+O  elige otra carpeta
+  Control+F  la marca como favorita
+  Control+K  enseña la cola, y Control+N añade a ella la elegida
+  Control+S  al azar         Control+R  repite
+  Control+Q  sale
+
+La música de la web
+-------------------
+
+La lista es la de https://chipnotik.freemem.space y las canciones bajan de
+Modland. Lo que escuchas se guarda en el cajón "de la web", dentro del de tu
+música. La conexión va cifrada y se comprueba con quién se habla: si el
+reloj del ordenador no va bien, no conecta, y lo dice.
+
+Al medio minuto de escuchar una canción de la web se le dice a la web cuál
+es, sin decir quién eres. De lo que hay en tu cajón no se dice nada.
+
+Desde el Shell y desde otros programas
+--------------------------------------
+
+  Chipnotik [cajón de la música] [canción ...]
+
+Solo hay una copia: si ya está abierto, le pasa las canciones. También se
+deja mandar por ARexx, en el puerto CHIPNOTIK:
+https://github.com/FreeMEM/chipnotik-ppc/blob/v@VERSION@/docs/AREXX.md
+
+Lo que no hace
+--------------
+
+- Los ficheros MIDI no suenan.
+- Los vídeos de demos se abren en el navegador.
+- No para el salvapantallas.
+@APARTE@
+Licencia
+--------
+
+Chipnotik es libre: MIT o Apache 2.0, a elegir. Lo que lleva dentro tiene
+las suyas, en el cajón "licencias".
+
+https://github.com/FreeMEM/chipnotik-ppc

@@ -1,0 +1,130 @@
+module ventana.arexx level 1
+
+use bibliotecas.amiga
+use bibliotecas.amiga.{Pide, Puerto}
+use bibliotecas.mando.{Orden}
+use bibliotecas.sdl
+use bibliotecas.sdl.{Evento, Sonido}
+use bibliotecas.sqlite.{Db}
+use musica.coleccion
+use ventana.estilo.{Letras}
+use ventana.retro
+use ventana.retro.{App}
+
+// Lo que piden otros programas por el puerto ARexx, hecho con las mismas funciones que usa la ventana. Las órdenes, en docs/AREXX.md.
+
+pub type Mandos {
+    p: Puerto,
+    /// Se ha pedido abrir un fichero, y se contestará cuando suene o falle.
+    abriendo: Bool,
+    /// Lo último fue parar, y no una pausa: suenan igual, pero se cuentan distinto.
+    parado: Bool,
+}
+
+/// Abre el puerto. La lista queda vacía si no se puede.
+pub fn abrir() -> List[Mandos] effects { extern, alloc } {
+    match amiga.abrir() { Some(p) => [Mandos { p: p, abriendo: false, parado: false }], None => [] }
+}
+
+/// Hace la orden que haya llegado, si hay alguna. Da true si ha hecho algo.
+pub fn atiende(m: mut Mandos, a: mut App, t: mut Letras, leer: ref Key[FsRead], escribir: ref Key[FsWrite], s: ref Sonido, db: ref Db, v: ref sdl.Ventana, an: I32, al: I32) -> Bool effects { par, extern, alloc, clock.read, fs.read, fs.write } {
+    if m.abriendo {
+        // La ventana apunta el fichero en la colección y lo toca. Mientras, no se atiende a nadie más.
+        if a.llegan.len() > 0 { return false; }
+        m.abriendo = false;
+        if a.actual.len() == 0 or a.aviso != "" { let que = a.aviso.copy(); amiga.mal(ref m.p, ref que); return true; }
+        // La lista se queda con esa sola.
+        let ruta = a.actual[0].ruta.copy();
+        a.cola = [ruta.copy()];
+        a.ordenada = [ruta.copy()];
+        a.cabeza = ruta;
+        a.va = 0;
+        a.puestas = 0;
+        a.de_lista = 1;
+        a.movida = true;
+        m.parado = false;
+        amiga.bien(ref m.p, ref a.actual[0].titulo);
+        return true;
+    }
+    let que = match amiga.pide(ref m.p) { Some(q) => q, None => { return false; }, };
+    let hay = a.sonando.len() > 0 or a.en_video;
+    if a.en_marcha { m.parado = false; }
+    match que {
+        Pide.Abre(ruta) => {
+            if trae(mut a, mut t, ref ruta, ref leer, ref escribir, ref s, ref db, ref v, an, al) { m.abriendo = true; }
+            else { let falla = a.aviso.copy(); amiga.mal(ref m.p, ref falla); }
+        },
+        Pide.Anade(ruta) => {
+            if trae(mut a, mut t, ref ruta, ref leer, ref escribir, ref s, ref db, ref v, an, al) {
+                if a.cola.len() == 0 or a.actual.len() == 0 { m.abriendo = true; return true; }
+                let r = a.llegan.pop().unwrap_or("");
+                let mut es = false;
+                match coleccion.apunta(ref leer, ref db, ref r) { Ok(si) => { es = si; }, Err(_) => {}, }
+                if es {
+                    if a.al_azar { a.ordenada.push(r.copy()); }
+                    a.cola.push(r);
+                    a.movida = true;
+                    let cuantas = a.cola.len().to_text();
+                    amiga.bien(ref m.p, ref cuantas);
+                } else { amiga.mal(ref m.p, ref "no sé tocar ese fichero"); }
+            } else { let falla = a.aviso.copy(); amiga.mal(ref m.p, ref falla); }
+        },
+        Pide.Toca => {
+            if not hay and a.fichas.len() == 0 { amiga.nada(ref m.p); return true; }
+            retro.obedece(mut a, Orden.Sigue, ref leer, ref s, ref db);
+            m.parado = false;
+            amiga.bien(ref m.p, ref "");
+        },
+        Pide.Pausa => {
+            if not hay or not a.en_marcha { amiga.nada(ref m.p); return true; }
+            retro.obedece(mut a, Orden.Para, ref leer, ref s, ref db);
+            amiga.bien(ref m.p, ref "");
+        },
+        Pide.Acaba => {
+            if not hay { amiga.nada(ref m.p); return true; }
+            retro.obedece(mut a, Orden.Acaba, ref leer, ref s, ref db);
+            m.parado = true;
+            amiga.bien(ref m.p, ref "");
+        },
+        Pide.Siguiente => { if a.va + 1 >= a.cola.len() { amiga.nada(ref m.p); } else { retro.obedece(mut a, Orden.Siguiente, ref leer, ref s, ref db); cuenta_titulo(ref m, ref a); } },
+        Pide.Anterior => { if a.va == 0 or a.cola.len() == 0 { amiga.nada(ref m.p); } else { retro.obedece(mut a, Orden.Anterior, ref leer, ref s, ref db); cuenta_titulo(ref m, ref a); } },
+        Pide.Estado => { let dice = if not hay or m.parado { "STOPPED" } else { if a.en_marcha { "PLAYING" } else { "PAUSED" } }; amiga.bien(ref m.p, ref dice); },
+        Pide.Titulo => { let dice = if a.actual.len() > 0 { a.actual[0].titulo.copy() } else { "" }; amiga.bien(ref m.p, ref dice); },
+        Pide.Fichero => { let dice = if a.actual.len() > 0 { entera(ref leer, ref a.actual[0].ruta) } else { "" }; amiga.bien(ref m.p, ref dice); },
+        Pide.Sitio => {
+            let p = retro.pieza(ref a, sdl.pendientes(ref s));
+            let cual = if a.cola.len() > 0 { a.va + 1 } else { 0 };
+            let dice = f"{cual} {a.cola.len()} {p.va.to_i64()} {p.dura.to_i64()} 0";
+            amiga.bien(ref m.p, ref dice);
+        },
+        Pide.Asoma => { amiga.asoma(); amiga.bien(ref m.p, ref ""); },
+        Pide.Sal => { amiga.bien(ref m.p, ref ""); a.acaba = true; },
+    }
+    true
+}
+
+/// Lo que se devuelve al cambiar de canción: su título, o por qué no suena.
+fn cuenta_titulo(m: ref Mandos, a: ref App) effects { extern, alloc } {
+    if a.aviso != "" or a.actual.len() == 0 { amiga.mal(ref m.p, ref a.aviso); } else { amiga.bien(ref m.p, ref a.actual[0].titulo); }
+}
+
+/// La ruta entera de una de la colección. Las de la web que no han bajado aún no tienen.
+fn entera(leer: ref Key[FsRead], ruta: ref Text) -> Text effects { alloc, fs.read } {
+    if ruta.starts_with("web:") { return ""; }
+    match sdl.entera(ref leer, ref ruta) { Some(r) => r, None => "" }
+}
+
+/// Mete un fichero en la colección, como si lo hubieran soltado en la ventana. Un cajón no: cambiaría la carpeta de la música.
+/// Si da false, por qué está en `a.aviso`.
+fn trae(a: mut App, t: mut Letras, ruta: ref Text, leer: ref Key[FsRead], escribir: ref Key[FsWrite], s: ref Sonido, db: ref Db, v: ref sdl.Ventana, an: I32, al: I32) -> Bool effects { par, extern, alloc, clock.read, fs.read, fs.write } {
+    let donde = amiga.senala(ref ruta);
+    match sdl.clase_soltado(ref v) {
+        sdl.Clase.Fichero => {},
+        sdl.Clase.Nada => { a.aviso = "No encuentro " + ruta; return false; },
+        _ => { a.aviso = "Eso es un cajón, y no una canción"; return false; },
+    }
+    a.aviso = "";
+    let habia = a.llegan.len();
+    retro.atiende(mut a, Evento.Soltado(donde), mut t, ref leer, ref escribir, ref s, ref db, ref v, an, al);
+    a.llegan.len() > habia
+}

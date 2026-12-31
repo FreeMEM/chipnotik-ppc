@@ -1,0 +1,80 @@
+Chipnotik @VERSION@ for @SISTEMA@
+=================================
+
+Plays the music of 8 and 16-bit computers and consoles: Amiga modules, SID,
+AY, NSF, SPC, VGM and many more. It is the same Chipnotik as on Linux,
+brought to PowerPC. The program itself speaks Spanish only, for now.
+
+THIS VERSION HAS ONLY BEEN TESTED IN AN EMULATOR (@PROBADO@).
+Nobody has tried it on a real machine yet. If you do, please tell how it
+went at https://github.com/FreeMEM/chipnotik-ppc/issues
+
+You need
+--------
+
+@NECESITA@
+- AHI for sound, with unit 0 set up.
+- A 24 or 32-bit screen.
+- For the music on the web: an internet connection and @CIFRADO@.
+
+Installing
+----------
+
+Copy the "Chipnotik" drawer wherever you like and open its icon. To remove
+it, delete the drawer and ENVARC:Chipnotik.
+
+The first time it makes a drawer called "Musica" next to itself, and keeps
+there the song list and the songs you drop on its window. To use another
+drawer, press "Elegir carpeta" or drop it on the window: it is remembered.
+It has to be writable, and it cannot be a whole disk.
+
+Keys
+----
+
+Type to search. Return plays the selected song and space pauses. Left and
+right jump ten seconds. F11 fills the screen.
+
+With Shift, left and right change the song inside the file. With Control,
+left and right change the file, and up and down, the volume.
+
+  Control+E  music on the web, and back
+  Control+O  choose another drawer
+  Control+F  favourite
+  Control+K  shows the queue; Control+N adds the selected song to it
+  Control+S  shuffle         Control+R  repeat
+  Control+Q  quits
+
+Music on the web
+----------------
+
+The list is the one at https://chipnotik.freemem.space and the songs come
+from Modland. What you listen to is kept in the drawer "de la web", inside
+your music drawer. The connection is encrypted and the other side is
+verified: if your computer's clock is wrong it will not connect, and says so.
+
+After half a minute listening to a song from the web, the web is told which
+song it is, but not who you are. Nothing is told about your own files.
+
+From the Shell and from other programs
+--------------------------------------
+
+  Chipnotik [music drawer] [song ...]
+
+There is only one copy: if it is already open, the songs go to it. It also
+obeys ARexx, at the port CHIPNOTIK:
+https://github.com/FreeMEM/chipnotik-ppc/blob/v@VERSION@/docs/AREXX.md
+
+What it does not do
+-------------------
+
+- MIDI files do not play.
+- Demo videos open in the browser.
+- It does not stop the screen blanker.
+@APARTE@
+License
+-------
+
+Chipnotik is free software: MIT or Apache 2.0, at your choice. What it
+carries inside has its own licenses, in the drawer "licencias".
+
+https://github.com/FreeMEM/chipnotik-ppc

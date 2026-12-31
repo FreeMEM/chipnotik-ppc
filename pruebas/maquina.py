@@ -36,7 +36,8 @@ def suma(d):
 
 
 class Maquina:
-    def __init__(self, sistema, tmp, iso):
+    def __init__(self, sistema, tmp, iso, vivo=False):
+        """Con `vivo`, lleva tarjeta de sonido, y ratón, teclado y pantalla por el monitor de QEMU, en tmp/monitor"""
         self.sistema = sistema
         self.puerto = int(os.environ.get("PUERTO", {"aos4": 18741, "mos": 18742}[sistema]))
         e = os.environ
@@ -44,16 +45,20 @@ class Maquina:
         disco = Path(e["AOS4_DISCO" if sistema == "aos4" else "MOS_DISCO"]).resolve()
         clase = "qcow2" if disco.suffix == ".qcow2" else "raw"
         subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", clase, "-b", str(disco), str(cambios)], check=True)
-        comun = ["qemu-system-ppc", "-m", "1024", "-rtc", "base=localtime", "-vga", "none", "-display", "none", "-monitor", "none",
+        comun = ["qemu-system-ppc", "-m", "1024", "-rtc", "base=localtime", "-vga", "none", "-display", "none", "-monitor", f"unix:{tmp}/monitor,server,nowait" if vivo else "none",
                  "-drive", f"if=none,id=hd,file={cambios},format=qcow2", "-device", "ide-hd,drive=hd,bus=ide.0",
                  "-drive", f"if=none,id=cd,media=cdrom,readonly=on,format=raw,file={iso}", "-device", "ide-cd,drive=cd,bus=ide.1",
                  "-device", "rtl8139,netdev=n", "-netdev", f"user,id=n,hostfwd=tcp:127.0.0.1:{self.puerto}-:7777"]
+        placa = "pegasos2"
+        if vivo:
+            placa += ",audiodev=son"
+            comun += ["-audiodev", "none,id=son", *os.environ.get("QEMU_MAS", "").split()]
         self.serie = tmp / "serie.sock"
         if sistema == "aos4":
-            mas = ["-M", "pegasos2", "-cpu", "7447", "-bios", e["AOS4_ROM"], "-device", "sm501",
+            mas = ["-M", placa, "-cpu", "7447", "-bios", e["AOS4_ROM"], "-device", "sm501",
                    "-chardev", f"socket,id=s,path={self.serie},server=on,wait=off", "-serial", "chardev:s"]
         else:
-            mas = ["-M", "pegasos2", "-device", "ati-vga,guest_hwcursor=true,romfile=", "-kernel", e["MOS_NUCLEO"], "-serial", "null"]
+            mas = ["-M", placa, "-device", "ati-vga,guest_hwcursor=true,romfile=", "-kernel", e["MOS_NUCLEO"], "-serial", "null"]
         self.p = subprocess.Popen(comun + mas, stdin=subprocess.DEVNULL, stdout=open(tmp / "qemu.log", "wb"), stderr=subprocess.STDOUT)
         if sistema == "aos4":
             self.firmware()
@@ -111,6 +116,7 @@ class Maquina:
 
     def run(self, orden, tiempo=20):
         self.s.sendall(f"RUN {tiempo} {orden}\n".encode("latin-1"))
+        self.s.settimeout(tiempo + 20)                   # (si pasa, el que no contesta es el agente, o la máquina entera)
         d, mas = self._resp()
         return (int(mas[0]) if mas else -998), (d or b"").decode("latin-1")
 

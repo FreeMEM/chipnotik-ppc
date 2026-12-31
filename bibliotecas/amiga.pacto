@@ -1,0 +1,96 @@
+module bibliotecas.amiga level 1
+
+// Lo que solo hay en AmigaOS 4 y MorphOS: el puerto ARexx, por el que otro programa dice qué tocar, y por qué ha fallado la red,
+// que allí puede ser que falte algo por instalar. En Linux no existe nada de esto.
+
+extern "C" lib "amiga" {
+    type PuertoC drop pacto_puerto_cierra;
+    fn pacto_puerto_abre() -> Option[PuertoC] effects { alloc };
+    fn pacto_puerto_pide(p: ref PuertoC) -> I32 effects { alloc };
+    fn pacto_puerto_que(p: ref PuertoC) -> CPtr[U8];
+    fn pacto_puerto_contesta(p: ref PuertoC, rc: I32, texto: ref Text) effects { alloc };
+    fn pacto_red_motivo() -> CPtr[U8];
+    fn pacto_sdl_senala(ruta: ref Text) -> CPtr[U8] effects { alloc };
+    fn pacto_sdl_asoma();
+}
+
+/// El puerto, a la vista de los demás programas. Se cierra solo.
+pub type Puerto { p: PuertoC }
+
+/// Lo que piden. A cada cosa hay que contestarle, con `bien`, `nada` o `mal`: hasta entonces no se da la siguiente.
+pub enum Pide {
+    Abre(ruta: Text),
+    Anade(ruta: Text),
+    Toca,
+    Pausa,
+    Acaba,
+    Siguiente,
+    Anterior,
+    Estado,
+    Titulo,
+    Fichero,
+    Sitio,
+    Asoma,
+    Sal,
+}
+
+/// Abre el puerto, para que lo vean los demás programas.
+pub fn abrir() -> Option[Puerto] effects { extern, alloc } {
+    match unsafe "no recibe nada" { pacto_puerto_abre() } { Some(p) => Some(Puerto { p: p }), None => None }
+}
+
+/// Lo siguiente que han pedido, si han pedido algo.
+pub fn pide(p: ref Puerto) -> Option[Pide] effects { extern, alloc } {
+    let n = unsafe "el puerto está abierto" { pacto_puerto_pide(ref p.p) };
+    if n == 1 or n == 2 {
+        let t = unsafe "el puerto guarda la cadena hasta la siguiente orden, y se copia" { Text.de_c(pacto_puerto_que(ref p.p)) };
+        let ruta = t.unwrap_or("");
+        return if n == 1 { Some(Pide.Abre(ruta)) } else { Some(Pide.Anade(ruta)) };
+    }
+    if n == 3 { return Some(Pide.Toca); }
+    if n == 4 { return Some(Pide.Pausa); }
+    if n == 5 { return Some(Pide.Acaba); }
+    if n == 6 { return Some(Pide.Siguiente); }
+    if n == 7 { return Some(Pide.Anterior); }
+    if n == 8 { return Some(Pide.Estado); }
+    if n == 9 { return Some(Pide.Titulo); }
+    if n == 10 { return Some(Pide.Fichero); }
+    if n == 11 { return Some(Pide.Sitio); }
+    if n == 12 { return Some(Pide.Asoma); }
+    if n == 13 { return Some(Pide.Sal); }
+    None
+}
+
+fn contesta(p: ref Puerto, rc: I32, texto: ref Text) effects { extern, alloc } {
+    match texto.con_cero() {
+        Some(t) => unsafe "el texto acaba en cero, y se copia" { pacto_puerto_contesta(ref p.p, rc, ref t) },
+        None => unsafe "el texto acaba en cero, y se copia" { pacto_puerto_contesta(ref p.p, rc, ref "\0") },
+    }
+}
+
+/// Ha ido bien, y esto es lo que se devuelve.
+pub fn bien(p: ref Puerto, texto: ref Text) effects { extern, alloc } { contesta(ref p, 0, ref texto) }
+
+/// No había nada que hacer.
+pub fn nada(p: ref Puerto) effects { extern, alloc } { contesta(ref p, 5, ref "") }
+
+/// No se ha podido, y por qué.
+pub fn mal(p: ref Puerto, que: ref Text) effects { extern, alloc } { contesta(ref p, 10, ref que) }
+
+/// Por qué ha fallado lo último que se pidió a la red, o "". Al leerlo se olvida.
+pub fn motivo_red() -> Text effects { extern, alloc } {
+    let t = unsafe "da siempre una cadena, y se copia" { Text.de_c(pacto_red_motivo()) };
+    t.unwrap_or("")
+}
+
+/// Hace como si alguien hubiera soltado ese fichero en la ventana: `sdl.clase_soltado` y lo demás hablan de él. Da su ruta entera, o
+/// "" si no está.
+pub fn senala(ruta: ref Text) -> Text effects { extern, alloc } {
+    match ruta.con_cero() {
+        Some(r) => { let t = unsafe "r acaba en cero, y lo que da se copia" { Text.de_c(pacto_sdl_senala(ref r)) }; t.unwrap_or("") },
+        None => "",
+    }
+}
+
+/// Pone la ventana delante de todo.
+pub fn asoma() effects { extern } { unsafe "si no hay ventana no hace nada" { pacto_sdl_asoma() } }
