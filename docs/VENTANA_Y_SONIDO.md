@@ -5,15 +5,23 @@ los puentes en C de `bibliotecas/`, que al construir ocupan el sitio de los suyo
 
     SQLITE=carpeta/de/sqlite3 PACTO=ruta/pacto ./construir.sh amigaos4        (o morphos)
 
-Deja en `build/SISTEMA/Chipnotik` el programa (unos 21 MB) y sus tipos de letra. Se abre desde la carpeta de la música, que tiene
-que poder escribirse: allí guarda la colección. SDL no se usa: en MorphOS habría que instalarla aparte.
+Deja en `build/SISTEMA/Chipnotik` el programa (unos 21 MB) y sus tipos de letra, y `./paquete.sh SISTEMA` hace con ello el `.lha`. SDL
+no se usa: en MorphOS habría que instalarla aparte.
+
+Lo que se abre es un programa pequeño, `lanzador.c`. El de verdad solo puede leer y escribir en la carpeta de la música, donde guarda la
+colección. El lanzador lo abre en ella y se acuerda de cuál es, en `ENVARC:Chipnotik/carpeta`. Al elegir otra, el de verdad acaba
+diciendo cuál, y el lanzador lo vuelve a abrir en esa. Si algo falla al arrancar, lo enseña en una ventana.
 
 | Puente | Con qué |
 |---|---|
 | `sdl` | Ventana, teclado, ratón e iconos soltados: Intuition. Sonido: AHI, desde un proceso aparte con dos encargos de 43 ms |
+| `sdl`, el diálogo | `asl.library`, desde otro proceso: la música no se para mientras se elige |
+| `amiga` | El puerto ARexx ([AREXX.md](AREXX.md)) |
+| `red` | La web, por https ([WEB.md](WEB.md)) |
 | `letras` | FreeType, con los Noto Sans que van en `letras/`. Con `letras/otras.ttf`, también las letras que les falten (sin probar) |
 | `sqlite` | SQLite, con el disco por dos.library. Un solo programa a la vez |
-| `mando`, `escena`, `red` | Huecos: las teclas multimedia, el vídeo y la web no están |
+| `escena` | Los vídeos de demos se abren en el navegador |
+| `mando` | Un hueco: las teclas multimedia no están |
 
 ## Resultado
 
@@ -24,6 +32,8 @@ En máquinas emuladas (QEMU, `pegasos2`), manejadas con `pruebas/vivo.py`. **No 
 | Lista, buscador, ondas, patrones, pausa, pantalla completa, cambiar de tamaño, salir y volver a abrir | bien | bien |
 | Nombres de fichero con tildes y eñes | bien | bien |
 | Colección estropeada (bytes al azar) | sale con un error | sale con un error |
+| Elegir carpeta con el diálogo, y que se acuerde al volver a abrir | bien | bien |
+| 159 canciones estropeadas, una detrás de otra (`pruebas/arexx.c`) | ninguna lo tira | ninguna lo tira |
 | Un tono de 480 Hz | sin cortes | sin cortes unas veces y otras no |
 | Una canción, comparada con la de Linux (`pruebas/parecido.py`) | igual: de 0,975 a 1 en 11 segundos seguidos | **se corta** |
 
@@ -42,7 +52,8 @@ canción a tiempo. Por eso aquí no se puede saber si en un MorphOS de verdad su
 ## Qué falta
 
 - Probarlo en una máquina real: si va lo bastante rápido, y oírlo.
-- El diálogo de "Elegir carpeta": el botón dice que se arrastre la carpeta. Arrastrar iconos y la rueda están escritos y sin probar.
+- Algunas canciones tardan en abrirse, porque antes se calcula cuánto duran. Mientras, la ventana no contesta. En el emulador, una
+  estropeada llegó a un minuto.
+- Soltar iconos en la ventana y la rueda del ratón están escritos y sin probar.
 - Parar el salvapantallas mientras suena.
-- Los errores al arrancar solo salen en la consola: abierto con un icono no se ven.
-- Los MIDI no suenan. La web y ARexx son los pasos 5 y 6.
+- Los MIDI no suenan.

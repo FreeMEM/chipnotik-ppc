@@ -1,0 +1,3 @@
+- On MorphOS in the emulator the sound breaks up. It seems to be the
+  emulator's fault, but we will not know until someone hears it on a real
+  machine.

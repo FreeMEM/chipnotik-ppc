@@ -7,18 +7,31 @@
 Lleva [Chipnotik](https://github.com/FreeMEM/chipnotik), que toca en Linux la música de los ordenadores y consolas de 8 y 16 bits,
 a AmigaOS 4.1 y MorphOS, con el mismo código.
 
-## Cómo va
+## Bajarlo
 
-Todavía no hay nada que descargar. Chipnotik ya se abre, con su ventana, en AmigaOS 4 y MorphOS emulados, compilado por Pacto
-directamente para PowerPC. En AmigaOS 4 suena igual que en Linux; en el MorphOS emulado el sonido directo se corta, y parece cosa del
-emulador ([detalles](docs/VENTANA_Y_SONIDO.md)). Falta probarlo en una máquina real. Los pasos están en [docs/PLAN.md](docs/PLAN.md).
+En [Releases](https://github.com/FreeMEM/chipnotik-ppc/releases/latest) hay un `.lha` para cada sistema. Se descomprime, se copia el cajón
+"Chipnotik" donde se quiera y se abre su icono. Para quitarlo, se borra.
 
-## Qué hará
+| | AmigaOS 4 | MorphOS |
+|---|---|---|
+| Hace falta | 4.1 Final Edition | 3.20 o posterior |
+| Para la música de la web | [AmiSSL](https://aminet.net/package/util/libs/AmiSSL-v6-OS4) 6.1 o posterior | nada más |
 
-- Tocar los mismos formatos que Chipnotik, hasta donde llegue la CPU de cada máquina.
-- Dejarse mandar por ARexx, para que un navegador como [Tachyon](https://github.com/FreeMEM/tachyon) le pase una canción.
+**Solo se ha probado en un emulador.** En una máquina de verdad no lo ha probado nadie todavía: no se sabe si va lo bastante rápido, y en
+el MorphOS emulado el sonido se corta, al parecer por el emulador ([detalles](docs/VENTANA_Y_SONIDO.md)). Si lo pruebas, cuenta cómo va en
+[Issues](https://github.com/FreeMEM/chipnotik-ppc/issues).
+
+## Qué hace
+
+- Toca los mismos formatos que Chipnotik 0.3.0, y enseña sus ondas y sus patrones. Los MIDI no suenan.
+- Trae la música de [chipnotik.freemem.space](https://chipnotik.freemem.space): se busca, se pulsa y suena. La conexión va cifrada y se
+  comprueba con quién se habla ([cómo](docs/WEB.md)).
+- Se deja mandar por ARexx, para que un navegador como [Tachyon](https://github.com/FreeMEM/tachyon) le pase una canción
+  ([órdenes](docs/AREXX.md)).
 
 Viene sin canciones: hay miles en [Modland](https://modland.com) y en [Aminet](https://aminet.net).
+
+Lo que falta está en [docs/PLAN.md](docs/PLAN.md).
 
 ## Licencia
 
