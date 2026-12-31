@@ -62,7 +62,7 @@ Desde el Shell y desde otros programas
 
 Solo hay una copia: si ya está abierto, le pasa las canciones. También se
 deja mandar por ARexx, en el puerto CHIPNOTIK:
-https://github.com/FreeMEM/chipnotik-ppc/blob/main/docs/AREXX.md
+https://github.com/FreeMEM/chipnotik-ppc/blob/v@VERSION@/docs/AREXX.md
 
 Lo que no hace
 --------------

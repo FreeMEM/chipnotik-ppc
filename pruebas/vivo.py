@@ -124,6 +124,13 @@ def main():
                 else:
                     sys.exit(f"no conozco el paso {p}")
                 print(f"[{time.time() - t0:.0f} s] {p[:60]}", flush=True)
+        except TimeoutError:
+            # ¿Se ha parado la máquina, o solo la red del emulador? Dos fotos separadas lo dicen: si suena algo, se mueve.
+            for i in (1, 2):
+                monitor(tmp, f"screendump {tmp}/foto.ppm", 3)
+                subprocess.run(["magick", tmp / "foto.ppm", f"build/callada{i}-{sistema}.png"], check=True)
+                time.sleep(3)
+            sys.exit(f"[{time.time() - t0:.0f} s] el agente ha dejado de contestar: build/callada1-{sistema}.png y callada2")
         finally:
             m.p.terminate()
             m.p.wait()

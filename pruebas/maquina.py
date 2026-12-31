@@ -116,6 +116,7 @@ class Maquina:
 
     def run(self, orden, tiempo=20):
         self.s.sendall(f"RUN {tiempo} {orden}\n".encode("latin-1"))
+        self.s.settimeout(tiempo + 20)                   # (si pasa, el que no contesta es el agente, o la máquina entera)
         d, mas = self._resp()
         return (int(mas[0]) if mas else -998), (d or b"").decode("latin-1")
 

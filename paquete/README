@@ -62,7 +62,7 @@ From the Shell and from other programs
 
 There is only one copy: if it is already open, the songs go to it. It also
 obeys ARexx, at the port CHIPNOTIK:
-https://github.com/FreeMEM/chipnotik-ppc/blob/main/docs/AREXX.md
+https://github.com/FreeMEM/chipnotik-ppc/blob/v@VERSION@/docs/AREXX.md
 
 What it does not do
 -------------------
