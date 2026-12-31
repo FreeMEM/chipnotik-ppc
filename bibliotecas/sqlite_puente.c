@@ -25,6 +25,7 @@ int32_t pacto_sqlite_encierra(sqlite3 *db) {
 #define __USE_INLINE__
 #include <dos/dos.h>
 #include <proto/dos.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -43,6 +44,7 @@ static LONG Seek(BPTR f, LONG a, LONG como) {
 
 typedef struct Fichero {
     sqlite3_file base;
+    struct Fichero *otro;                                // el siguiente de los abiertos
     BPTR f;
     LONG mide;
     int borra;                                           // al cerrarlo
@@ -65,13 +67,21 @@ static int de_aqui(const char *s, char *d) {
     return 1;
 }
 
+static Fichero *abiertos;
+
 static int cierra(sqlite3_file *x) {
-    Fichero *p = (Fichero *)x;
+    Fichero *p = (Fichero *)x, **q = &abiertos;
+    while (*q && *q != p) q = &(*q)->otro;
+    if (*q) *q = p->otro;
     if (p->f) Close(p->f);
     p->f = 0;
     if (p->borra) DeleteFile(p->ruta);
     return SQLITE_OK;
 }
+// Si el programa acaba de golpe, el sistema no cierra sus ficheros, y la colección no se podría abrir hasta reiniciar la máquina. Lo que
+// quedara a medias lo deshace SQLite con su diario, la próxima vez.
+static void cierra_al_salir(void) { while (abiertos) cierra(&abiertos->base); }
+
 static int lee(sqlite3_file *x, void *a, int n, sqlite3_int64 de) {
     Fichero *p = (Fichero *)x;
     LONG k = 0;
@@ -145,6 +155,8 @@ static int abre(sqlite3_vfs *v, const char *n, sqlite3_file *x, int modo, int *s
     if (modo & SQLITE_OPEN_READWRITE && !ChangeMode(CHANGE_FH, p->f, EXCLUSIVE_LOCK)) { Close(p->f); p->f = 0; return SQLITE_CANTOPEN; }
     if (Seek(p->f, 0, OFFSET_END) < 0 || (p->mide = Seek(p->f, 0, OFFSET_BEGINNING)) < 0) { Close(p->f); p->f = 0; return SQLITE_CANTOPEN; }
     p->borra = !!(modo & SQLITE_OPEN_DELETEONCLOSE);
+    p->otro = abiertos;
+    abiertos = p;
     p->base.pMethods = &metodos;
     if (sale) *sale = modo;
     return SQLITE_OK;
@@ -174,6 +186,8 @@ static int fallo(sqlite3_vfs *v, int n, char *d) { (void)v; (void)n; (void)d; re
 
 int sqlite3_os_init(void) {
     static sqlite3_vfs v = { 2, sizeof(Fichero), LARGO, 0, "amiga", 0, abre, borra, esta, entera, 0, 0, 0, 0, azar, duerme, hora, fallo, hora64, 0, 0, 0 };
+    static int apuntado;
+    if (!apuntado) { apuntado = 1; atexit(cierra_al_salir); }
     return sqlite3_vfs_register(&v, 1);
 }
 int sqlite3_os_end(void) { return SQLITE_OK; }
