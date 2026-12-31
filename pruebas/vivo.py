@@ -45,7 +45,7 @@ def monitor(tmp, orden, espera=0.5):
 
 def main():
     sistema, ficheros, pasos = sys.argv[1], sys.argv[2].split(","), sys.argv[3:]
-    t0 = time.time()
+    t0, lanzadas = time.time(), 0
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # (si no, la máquina se quedaría en marcha)
     # (la ruta de un socket no puede ser larga)
     with tempfile.TemporaryDirectory(prefix="vivo") as tmp:
@@ -82,8 +82,10 @@ def main():
                     r = m.run(x, 60 if que == "larga" else 12)
                     print(f"{x} -> {r[0]}\n{r[1][-3000:]}")
                 elif que == "lanza":
-                    m.put("RAM:lanza", f"Stack 200000\nCD CORTO:\n{x}\n".encode("latin-1"))
-                    print("lanza ->", m.run("Run >NIL: <NIL: Execute RAM:lanza", 5)[0])
+                    # (cada una en su fichero: el de una que sigue en marcha está ocupado)
+                    lanzadas += 1
+                    m.put(f"RAM:lanza{lanzadas}", f"Stack 200000\nCD CORTO:\n{x}\n".encode("latin-1"))
+                    print("lanza ->", m.run(f"Run >NIL: <NIL: Execute RAM:lanza{lanzadas}", 5)[0])
                 elif que == "lee":
                     d = m.get(x)
                     print(f"--- {x}\n" + ("(no está)" if d is None else d.decode("utf-8", "replace")))

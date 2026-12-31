@@ -31,11 +31,13 @@ struct IntuitionIFace *IIntuition;
 struct IntuitionBase *IntuitionBase;
 #endif
 
-// En AmigaOS 4 estas dos tienen otro nombre.
+// En AmigaOS 4 estas tienen otro nombre.
 #ifdef __amigaos4__
 #define SetCurrentDir_ SetCurrentDir
 #define Delete_ Delete
+#define ERRORES_A(f) SYS_Error, (ULONG)(f)
 #else
+#define ERRORES_A(f) NP_Error, (ULONG)(f), NP_CloseError, FALSE
 #define SetCurrentDir_ CurrentDir
 #define Delete_ DeleteFile
 #endif
@@ -46,26 +48,29 @@ static char carpeta[RUTA], antes[RUTA], *cancion[CANCIONES];
 static int canciones;
 static BPTR programa;                                    // el cajón de este programa
 
-// Lo que haya que decir, en una ventana: desde el icono no hay otro sitio.
-static void di(const char *que) {
+// Lo que haya que decir, en una ventana: desde el icono no hay otro sitio. Da 1 si se pulsa el primer botón, y 0 si el último.
+static LONG pregunta(const char *que, const char *botones) {
     struct EasyStruct e;
     ULONG a[1];
+    LONG r = 0;
     memset(&e, 0, sizeof e);
     e.es_StructSize = sizeof e;
     e.es_Title = (STRPTR)"Chipnotik";
     e.es_TextFormat = (STRPTR)"%s";
-    e.es_GadgetFormat = (STRPTR)"Vale";
+    e.es_GadgetFormat = (STRPTR)botones;
     a[0] = (ULONG)que;
 #ifdef __amigaos4__
-    if (!(IntuitionBase = OpenLibrary("intuition.library", 39))) return;
-    if ((IIntuition = (struct IntuitionIFace *)GetInterface(IntuitionBase, "main", 1, NULL))) { EasyRequestArgs(NULL, &e, NULL, a); DropInterface((struct Interface *)IIntuition); }
+    if (!(IntuitionBase = OpenLibrary("intuition.library", 39))) return 0;
+    if ((IIntuition = (struct IntuitionIFace *)GetInterface(IntuitionBase, "main", 1, NULL))) { r = EasyRequestArgs(NULL, &e, NULL, a); DropInterface((struct Interface *)IIntuition); }
     CloseLibrary(IntuitionBase);
 #else
-    if (!(IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 39))) return;
-    EasyRequestArgs(NULL, &e, NULL, a);
+    if (!(IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 39))) return 0;
+    r = EasyRequestArgs(NULL, &e, NULL, a);
     CloseLibrary((struct Library *)IntuitionBase);
 #endif
+    return r;
 }
+static void di(const char *que) { pregunta(que, "Vale"); }
 
 // Pide que no salga "pon el disco tal": si no está, falla y ya se dice.
 static void sin_ventanas(bool si) {
@@ -224,7 +229,7 @@ static LONG abre(const char *orden, const char *sale) {
     BPTR nada = Open("NIL:", MODE_OLDFILE), dice = Open(sale, MODE_NEWFILE), c = Lock(carpeta, SHARED_LOCK), era;
     if (nada && dice && c) {
         era = SetCurrentDir_(c);
-        rc = SystemTags(orden, SYS_Input, (ULONG)nada, SYS_Output, (ULONG)dice, NP_StackSize, 1048576, NP_Name, (ULONG)"Chipnotik", TAG_DONE);
+        rc = SystemTags(orden, SYS_Input, (ULONG)nada, SYS_Output, (ULONG)dice, ERRORES_A(dice), NP_StackSize, 1048576, NP_Name, (ULONG)"Chipnotik", TAG_DONE);
         SetCurrentDir_(era);
     }
     if (c) UnLock(c);
@@ -284,18 +289,23 @@ int main(int argc, char **argv) {
         }
         if (rc) {
             // Por qué ha fallado es lo último que dijo.
-            if (!lee_linea(sale, "", otra, sizeof otra)) strcpy(otra, "No he podido abrir Chipnotik.");
+            if (!lee_linea(sale, "main termin\xC3\xB3 con error: ", otra, sizeof otra) && !lee_linea(sale, "", otra, sizeof otra)) strcpy(otra, "no ha dicho por qu\xC3\xA9");
             de_utf8(otra);
-            snprintf(queja, sizeof queja, "%s\n\nCarpeta: %s", otra, carpeta);
-            di(queja);
+            snprintf(queja, sizeof queja, "Chipnotik ha fallado en este caj\xF3n:\n%s\n\nTiene que poder escribirse en \xE9l.\nEl error: %s", carpeta, otra);
             r = 10;
             if (*antes) {
                 // En la que se acaba de elegir no se abre: se vuelve a la de antes.
+                di(queja);
                 strcpy(carpeta, antes);
                 *antes = 0;
                 apunta();
                 continue;
             }
+            // Si la carpeta no vale, que no se quede apuntada: si no, no se abriría nunca más.
+            strcpy(otra, carpeta);
+            if (!primera_carpeta() || !strcmp(otra, carpeta)) di(queja);
+            else if (pregunta(queja, "Abrir con el caj\xF3n \"Musica\"|Salir")) { apunta(); continue; }
+            else apunta();
         }
         break;
     }
