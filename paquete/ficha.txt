@@ -1,0 +1,15 @@
+Format:       2
+Name:         chipnotik
+Short:        Plays modules, local or from the web
+Author:       FreeMEM
+Uploader:     devel@freemem.space
+Type:         mus/play
+Version:      @VERSION@
+Architecture: @ARQUITECTURA@
+Requires:     @PIDE@
+Install:      drawer Chipnotik
+Run:          Chipnotik/Chipnotik
+Permissions:  network, files
+License:      MIT or Apache-2.0
+URL:          https://chipnotik.freemem.space
+

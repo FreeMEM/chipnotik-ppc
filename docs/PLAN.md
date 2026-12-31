@@ -20,6 +20,15 @@ Meta: Chipnotik entero en AmigaOS 4.1 y MorphOS, y que Tachyon le pase las canci
    - Lo de aquí es mandar la llave y guardarla: `red_puente.c` y `descarga.c`. La parte que habla con la web se ha probado en Linux con `pruebas/descarga.py`.
    - La llave se guarda en `ENVARC:Chipnotik/cuenta`: ni en la carpeta de la música ni en la del programa, que son las que se copian a otros. En un Amiga cualquier programa puede leer cualquier fichero; no hay manera de evitarlo. Si se pierde, se quita desde el perfil de la web.
    - Falta: construirlo con el Chipnotik que traiga la cuenta, y probar en los dos sistemas conectarse, cambiar algo, que quiten la llave desde la web y desconectarse.
+10. **La ficha para Hangar.** *Hecha.* Cada paquete lleva `Chipnotik.readme`, que hace `paquete.sh` con `paquete/ficha.txt`. Sale en la próxima versión.
+11. **Que se actualice solo.** *Por hacer, detrás de la cuenta.* Como Tachyon (`lib/actualizar.dash`), con lo que cambia aquí:
+   - Como mucho una vez al día pregunta a GitHub si hay versión nueva, y enseña un botón. Se puede apagar. Sin red, o sin AmiSSL, no dice nada.
+   - Aquí hay dos ejecutables, el lanzador y el programa, y a veces cambian los dos. Se publica un solo fichero por sistema, `chipnotik-amigaos4.act` o `chipnotik-morphos.act`, con los dos dentro, y `.sig` con su firma Ed25519.
+   - Lo que se firma empieza por el nombre del programa, el sistema y la versión. Así una actualización de otro sistema, o de otro programa que use la misma llave, no vale aunque la firma sea buena. Tampoco una versión igual o más vieja que la que hay.
+   - Se comprueba todo antes de tocar nada: firma, tamaños, que sean ejecutables de este sistema. Los dos de antes se quedan como `.old`, y si algo falla a medias se vuelve a ellos.
+   - La firma la comprueba la biblioteca de cifrado de cada sistema, la misma de la conexión.
+   - La llave de firmar la crea y la guarda el usuario. En el repositorio, solo la pública.
+12. **Ofrecer el Hangar del sistema al instalar.** *A la espera* de que haya uno que vaya bien en AmigaOS 4 y en MorphOS. Hoy el paquete se descomprime y ya está: haría falta un instalador, o que lo ofrezca el lanzador la primera vez.
 
 ## Seguridad de la conexión
 
