@@ -19,6 +19,7 @@ int64_t pacto_red_largo(PactoRed *r, int32_t i);
 int32_t pacto_red_copia(PactoRed *r, int32_t i, int64_t de, uint8_t *a);
 void pacto_red_suelta(PactoRed *r, int32_t i);
 bool pacto_red_carpeta(const uint8_t *ruta);
+bool pacto_sistema_escribe(const char *nombre, const char *d, size_t n);  // en bibliotecas/sistema_puente.c
 const uint8_t *pacto_red_que(void);                      // cómo se llama este sistema al pedir el código de una cuenta
 int32_t pacto_red_pide_mia(PactoRed *r, const uint8_t *ruta, int32_t con, bool manda, const uint8_t *cuerpo, int64_t tope);
 bool pacto_red_hay_llave(PactoRed *r);
@@ -41,8 +42,7 @@ const char *pacto_red_motivo(void);                      // por qué ha fallado 
 #include <sys/stat.h>
 
 #ifdef __amigaos4__
-#define DeleteFile(n) Delete(n)                          // así se llaman allí
-#define FIBF_EXECUTE EXDF_NO_EXECUTE
+#define DeleteFile(n) Delete(n)                          // así se llama allí
 #endif
 
 #define A_LA_VEZ 12
@@ -272,10 +272,8 @@ const uint8_t *pacto_red_que(void) {
 // --- la llave, guardada con las preferencias del sistema: ni en la carpeta de la música ni en la del programa, que se copian ---
 
 // La de verdad es solo para la web de siempre. Con otra, de pruebas, la suya.
-static const char *sitio_llave(bool nueva) {
-    bool buena = !strcmp(casa(), SIEMPRE);
-    return nueva ? buena ? "ENVARC:Chipnotik/cuenta.nueva" : "ENVARC:Chipnotik/cuenta-de-pruebas.nueva" : buena ? "ENVARC:Chipnotik/cuenta" : "ENVARC:Chipnotik/cuenta-de-pruebas";
-}
+static const char *nombre_llave(void) { return strcmp(casa(), SIEMPRE) ? "cuenta-de-pruebas" : "cuenta"; }
+static const char *sitio_llave(void) { return strcmp(casa(), SIEMPRE) ? "ENVARC:Chipnotik/cuenta-de-pruebas" : "ENVARC:Chipnotik/cuenta"; }
 
 bool pacto_red_hay_llave(PactoRed *r) { return r->llave[0] != 0; }
 
@@ -283,7 +281,7 @@ bool pacto_red_hay_llave(PactoRed *r) { return r->llave[0] != 0; }
 bool pacto_red_lee_llave(PactoRed *r) {
     char b[LARGO_LLAVE + 3];
     LONG n;
-    BPTR f = Open(sitio_llave(false), MODE_OLDFILE);
+    BPTR f = Open(sitio_llave(), MODE_OLDFILE);
     if (!f) return false;
     n = Read(f, b, sizeof b - 1);
     Close(f);
@@ -296,27 +294,20 @@ bool pacto_red_lee_llave(PactoRed *r) {
 
 // La usa desde ya y la guarda para la próxima vez. Da falso si no la ha podido guardar: vale hasta que se cierre el programa.
 bool pacto_red_pon_llave(PactoRed *r, const uint8_t *llave) {
-    const char *nueva = sitio_llave(true), *buena = sitio_llave(false);
-    LONG n;
+    char b[LARGO_LLAVE + 2];
     bool bien;
-    BPTR f;
     if (!llave_vale((const char *)llave)) return false;
     strcpy(r->llave, (const char *)llave);
-    if ((f = CreateDir("ENVARC:Chipnotik"))) UnLock(f);  // (si ya está, no hace nada)
-    if (!(f = Open(nueva, MODE_NEWFILE))) return false;
-    n = (LONG)strlen(r->llave);
-    bien = Write(f, r->llave, n) == n && Write(f, "\n", 1) == 1;
-    bien = Close(f) && bien;
-    // Que nadie más la lea, donde el disco sepa de eso. Rename no pisa: se quita antes la de antes.
-    if (bien) { SetProtection(nueva, FIBF_EXECUTE); DeleteFile(buena); bien = Rename(nueva, buena); }
-    if (!bien) DeleteFile(nueva);
+    strcpy(b, r->llave);
+    strcat(b, "\n");
+    bien = pacto_sistema_escribe(nombre_llave(), b, strlen(b));
+    borra(b, sizeof b);
     return bien;
 }
 
 void pacto_red_olvida_llave(PactoRed *r) {
     borra(r->llave, sizeof r->llave);
-    DeleteFile(sitio_llave(false));
-    DeleteFile(sitio_llave(true));
+    DeleteFile(sitio_llave());
 }
 
 bool pacto_red_pon_secreto(PactoRed *r, const uint8_t *secreto) {

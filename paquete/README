@@ -13,7 +13,8 @@ You need
 --------
 
 @NECESITA@
-- AHI for sound, with unit 0 set up.
+- AHI for sound, with unit 0 set up. You can choose another one in the
+  preferences of the program.
 - A 24 or 32-bit screen.
 - For the music on the web: an internet connection and @CIFRADO@.
 
