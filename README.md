@@ -25,7 +25,7 @@ The window is in Spanish for now.
 
 ## What it does
 
-- Plays the same formats as Chipnotik 0.3.0, and shows their waves and patterns. MIDI files make no sound.
+- Plays the same formats as Chipnotik 0.3.1, and shows their waves and patterns. MIDI files make no sound.
 - Brings the music of [chipnotik.freemem.space](https://chipnotik.freemem.space): search, press and it plays. The connection is encrypted
   and it checks who it is talking to ([how](docs/WEB.md), in Spanish).
 - Takes orders through ARexx, so that a browser such as [Tachyon](https://github.com/FreeMEM/tachyon) can hand it a song

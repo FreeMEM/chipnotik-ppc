@@ -1,7 +1,7 @@
 # Pacto genera PowerPC (paso 2)
 
 Chipnotik compilado por Pacto directamente para AmigaOS 4 y MorphOS, sin C ni WebAssembly de por medio. Es una primera versión:
-el destino vive en la rama `destino-ppc` de Pacto, aún sin fusionar. Cómo está hecho y lo que le falta, en su `docs/destino-powerpc.md`.
+el destino ya está en Pacto. Cómo está hecho y lo que le falta, en su `docs/destino-powerpc.md`.
 
     pacto build a_wav.pacto --target amigaos4     (o morphos; powerpc es Linux, para probar con qemu-ppc)
 
@@ -32,3 +32,9 @@ antes eran 11. **Ninguna prueba es en una máquina real**, y lo que tarda el emu
 - **Compilar tarda** entre cuatro y seis minutos: casi todo es una función enorme, la que abre una canción.
 
 `qemu-ppc` no ve ninguno de los tres primeros: hay que probar siempre dentro de los dos sistemas.
+
+## Lo nuevo de la 0.3.1
+
+Saturn, Dreamcast, DefleMask y Silmarils, en `qemu-ppc`, 3 segundos de cada canción: de 178, 174 suenan igual que en Linux y las otras cuatro
+no se abren en ninguno de los dos. Con las mismas estropeadas hace lo mismo que en Linux; en una, el mensaje de error sale cortado, porque
+lleva un byte 0. En los dos sistemas emulados se han abierto 34 buenas y 20 estropeadas, sin que el programa se cierre.
