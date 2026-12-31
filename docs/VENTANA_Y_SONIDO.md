@@ -33,6 +33,9 @@ En máquinas emuladas (QEMU, `pegasos2`), manejadas con `pruebas/vivo.py`. **No 
 | Nombres de fichero con tildes y eñes | bien | bien |
 | Colección estropeada (bytes al azar) | sale con un error | sale con un error |
 | Elegir carpeta con el diálogo, y que se acuerde al volver a abrir | bien | bien |
+| Abrir desde su icono, y abrirlo otra vez con una canción: la toca el que ya estaba | bien | bien |
+| Soltar una canción en la ventana | bien | bien |
+| Una carpeta donde no se puede escribir | lo dice, y ofrece la de siempre | lo dice, y ofrece la de siempre |
 | 159 canciones estropeadas, una detrás de otra (`pruebas/arexx.c`) | ninguna lo tira | ninguna lo tira |
 | Un tono de 480 Hz | sin cortes | sin cortes unas veces y otras no |
 | Una canción, comparada con la de Linux (`pruebas/parecido.py`) | igual: de 0,975 a 1 en 11 segundos seguidos | **se corta** |
@@ -47,6 +50,8 @@ canción a tiempo. Por eso aquí no se puede saber si en un MorphOS de verdad su
   encargos de 21 ms se cortaba.
 - Intuition manda también los clics del borde de la ventana, y el programa los tomaba por suyos. Se tiran.
 - La rueda llega en AmigaOS 4 como mensaje aparte (`IDCMP_EXTENDEDMOUSE`) y en MorphOS como teclas (0x7A y 0x7B).
+- En MorphOS, un programa de C sin ningún destructor se queda colgado al salir (`corto/mos_fin.h`).
+- La salida de errores de un programa lanzado va aparte: `SYS_Error` en AmigaOS 4 y `NP_Error` en MorphOS, sin que lo cierre él.
 - En `r2` y `r13` no se toca: son del sistema. Nada de variables por hilo.
 
 ## Qué falta
@@ -54,6 +59,6 @@ canción a tiempo. Por eso aquí no se puede saber si en un MorphOS de verdad su
 - Probarlo en una máquina real: si va lo bastante rápido, y oírlo.
 - Algunas canciones tardan en abrirse, porque antes se calcula cuánto duran. Mientras, la ventana no contesta. En el emulador, una
   estropeada llegó a un minuto.
-- Soltar iconos en la ventana y la rueda del ratón están escritos y sin probar.
+- La rueda del ratón está escrita y sin probar.
 - Parar el salvapantallas mientras suena.
 - Los MIDI no suenan.

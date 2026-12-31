@@ -13,7 +13,7 @@ No importan las mayúsculas. El fichero puede ir entre comillas, y conviene que 
 | Orden | Qué hace | `RESULT` |
 |---|---|---|
 | `OPEN fichero` | Deja la cola con esa sola canción y la toca. Contesta cuando suena, o cuando sabe que no va a sonar | El título |
-| `ADD fichero` | La añade al final de la cola; si no sonaba nada, la toca | Cuántas hay |
+| `ADD fichero` | La añade al final de la cola; si no sonaba nada, la toca | Cuántas hay, o el título si se pone a sonar |
 | `PLAY` | Sigue tras `PAUSE`; si no sonaba nada, toca la elegida en la ventana | |
 | `PAUSE` | Calla, sin perder el sitio | |
 | `STOP` | Calla y vuelve al principio | |

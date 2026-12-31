@@ -28,10 +28,11 @@ emulador (10.0.2.2):
 
 ## Lo probado
 
-- `pruebas/descarga.py`, en Linux y con AddressSanitizer: 361 respuestas de servidores que se portan mal (certificados de otro, caducados o
-  sin firmar, cortadas, enormes, que mienten en el largo, y 300 al azar). Ninguna pasa ni lo tira.
-- En los dos sistemas, emulados: la lista de la web, bajar y tocar una canción, seis bajadas seguidas por https con certificados de verdad
-  (`pruebas/descarga.c`), un certificado que no firma nadie, un nombre que no existe y, en AmigaOS 4, sin AmiSSL.
+- `pruebas/descarga.py`, en Linux y con AddressSanitizer: 361 respuestas, casi todas malas (certificados de otro, caducados o sin firmar,
+  cortadas, enormes, que mienten en el largo, y 300 al azar). Ninguna mala se da por buena, y ninguna lo tira.
+- En los dos sistemas, emulados: la lista de la web, bajar y tocar una canción, el aviso al medio minuto de escucharla y abrir un vídeo.
+- También en los dos, con `pruebas/descarga.c`: seis bajadas seguidas por https con certificados de verdad, un certificado que no firma
+  nadie, un nombre que no existe y, en AmigaOS 4, sin AmiSSL.
 
 ## Trampas
 
