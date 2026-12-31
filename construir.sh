@@ -4,7 +4,7 @@
 #   ./construir.sh amigaos4|morphos            todo: tarda unos minutos
 #   ./construir.sh amigaos4|morphos enlaza     solo los puentes de bibliotecas/, con el Chipnotik ya compilado
 #
-# CHIPNOTIK: su código (si no, ../chipnotik). Se usa lo que tenga guardado en git, no lo que esté a medias.
+# CHIPNOTIK: su código (si no, ../chipnotik). Se usa la versión que dice VERSION, por su etiqueta, u otra que diga CUAL (HEAD, lo último).
 # PACTO: el compilador, con los destinos de PowerPC. SQLITE: la carpeta con sqlite3.c y sqlite3.h. NOTO: la de los tipos de letra Noto.
 # Los compiladores de cada sistema van en podman, sin red.
 set -euo pipefail
@@ -37,7 +37,7 @@ fi
 mkdir -p "$S/objeto" "$F"
 if [ "$QUE" = todo ]; then
     rm -rf "$F"; mkdir -p "$F"
-    git -C "${CHIPNOTIK:-../chipnotik}" archive HEAD bibliotecas comun maquinas musica ventana chipnotik.pacto a_wav.pacto | tar x -C "$F"
+    git -C "${CHIPNOTIK:-../chipnotik}" archive "${CUAL:-v$(cat VERSION)}" bibliotecas comun maquinas musica ventana chipnotik.pacto a_wav.pacto | tar x -C "$F"
     # Lo de aquí, encima de lo suyo.
     cp corto/sinte.pacto "$F/bibliotecas/"; cp ventana/* "$F/ventana/"; cp chipnotik.pacto "$F/"
 fi
