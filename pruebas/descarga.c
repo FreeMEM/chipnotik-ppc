@@ -1,11 +1,14 @@
 // bibliotecas/descarga.c a solas: baja una dirección y escribe lo que ha llegado. En Linux, para pruebas/descarga.py; en AmigaOS 4 y
 // MorphOS, para ver cómo se porta con su red y su cifrado.
-//     descarga URL TOPE [http]      sale con 1 si llegó, 2 si no está y 3 si falla, y dice por qué en la salida de errores
+//     descarga URL TOPE [http]      sale con 1 si llegó, 2 si no está, 3 si falla y 4 si la llave no vale, y dice por qué en la salida
+//                                   de errores. Con las variables LLAVE y CUERPO, pide con esa llave y manda eso
+//     descarga pagina CAMINO        sale con 0 si esa página de la web se puede abrir en el navegador, y con 1 si no
 //     descarga VECES URL URL ...    (solo en un Amiga) las baja todas esas veces, y de cada una dice cómo ha ido, cuánto ocupa y cuánto tarda
 #include "../bibliotecas/descarga.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #ifndef PRUEBA
 #define __USE_INLINE__
@@ -37,6 +40,7 @@ int main(int argc, char **argv) {
     Descarga d = { 0 };
     int r;
     if (argc < 3) return 9;
+    if (!strcmp(argv[1], "pagina")) return !pagina_vale(argv[2]);
 #ifndef PRUEBA
     FindTask(NULL)->tc_UserData = &e;                    // (en MorphOS, descarga.c lo busca ahí)
     if (atoi(argv[1])) { r = varias(&e, argc, argv); enlace_cierra(&e); return r; }
@@ -45,6 +49,8 @@ int main(int argc, char **argv) {
 #endif
     d.tope = (size_t)atol(argv[2]);
     d.sin_cifrar = argc > 3;
+    d.llave = getenv("LLAVE");
+    d.cuerpo = getenv("CUERPO");
     r = descarga(&e, argv[1], &d);
     fwrite(d.d, 1, d.n, stdout);
     fputs(d.motivo, stderr);

@@ -41,13 +41,11 @@ void pacto_a_latin(const uint8_t *s, char *d, size_t n);  // en bibliotecas/sdl_
 
 const uint8_t *pacto_red_casa(void);                     // en bibliotecas/red_puente.c
 
-// Al navegador solo va una dirección de la web de Chipnotik, y con lo justo: letras, números, guiones y barras detrás.
+// Al navegador solo va una dirección de la web de Chipnotik, y con lo justo detrás.
 static bool es_de_casa(const char *u) {
     const char *c = (const char *)pacto_red_casa();
     size_t n = strlen(c);
-    if (strncmp(u, c, n) || u[n] != '/' || strlen(u) > 400) return false;
-    for (u += n; *u; u++) if (!((*u >= 'a' && *u <= 'z') || (*u >= '0' && *u <= '9') || *u == '-' || *u == '/')) return false;
-    return true;
+    return !strncmp(u, c, n) && strlen(u) <= 400 && pagina_vale(u + n);
 }
 
 static bool navega(const char *u) {

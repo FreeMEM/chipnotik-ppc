@@ -3,7 +3,7 @@
 //
 // Nada de lo que llega es de fiar. Se comprueba el certificado, contra las autoridades que trae el sistema y con el nombre de la
 // máquina; si no se puede, no se pide nada. Hay tope para todo: lo que ocupa la respuesta, sus cabeceras y lo que tarda. Y una
-// respuesta que acaba antes de tiempo no vale.
+// respuesta que acaba antes de tiempo no vale. Con la llave de una cuenta, o al mandar algo, no se sigue a otra dirección.
 #include "descarga.h"
 #include <string.h>
 
@@ -37,6 +37,27 @@ static bool lee_direccion(const char *u, bool sin_cifrar, Direccion *d) {
     for (c = u; *c; c++) if (*c <= 32 || *c >= 127 || *c == '#') return false;
     return (size_t)(c - u) < 2400;
 }
+
+bool llave_vale(const char *t) {
+    size_t n = 0;
+    for (; t[n]; n++) if (n == LARGO_LLAVE || !letra(t[n])) return false;
+    return n >= 20;
+}
+
+// Letras pequeñas, números, guiones y barras. Y la de conectar, con su código: de 4 a 12 letras grandes, números y guiones.
+bool pagina_vale(const char *t) {
+    static const char conectar[] = "/conectar?codigo=";
+    size_t n = sizeof conectar - 1, k = 0;
+    if (*t != '/' || strlen(t) > 400) return false;
+    if (!strncmp(t, conectar, n)) {
+        for (t += n; t[k]; k++) if (!((t[k] >= 'A' && t[k] <= 'Z') || (t[k] >= '0' && t[k] <= '9') || t[k] == '-')) return false;
+        return k >= 4 && k <= 12;
+    }
+    for (; *t; t++) if (!((*t >= 'a' && *t <= 'z') || (*t >= '0' && *t <= '9') || *t == '-' || *t == '/')) return false;
+    return true;
+}
+
+void borra(void *p, size_t n) { volatile uint8_t *b = p; while (n--) *b++ = 0; }
 
 bool descarga_vale(const char *url, bool sin_cifrar) { Direccion d; return lee_direccion(url, sin_cifrar, &d); }
 
@@ -436,28 +457,39 @@ mal:
 
 // --- HTTP ---
 
+// Un número en cifras, delante de `fin`.
+static const char *cifras(char *fin, uint32_t v) {
+    *--fin = 0;
+    do *--fin = (char)('0' + v % 10); while (v /= 10);
+    return fin;
+}
+
 static bool pide(Hilo *h, const Direccion *a) {
-    static const char *const fijo[] = { "GET ", " HTTP/1.1\r\nHost: ", "\r\nUser-Agent: Chipnotik\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n" };
-    char b[2900], cifras[8];
-    int n = 0, i, k;
-    const char *t[6];
-    uint32_t p = a->puerta;
-    cifras[7] = 0;
-    for (i = 7; p; p /= 10) cifras[--i] = (char)('0' + p % 10);
-    cifras[--i] = ':';
-    t[0] = fijo[0];
-    t[1] = *a->camino ? a->camino : "/";
-    t[2] = fijo[1];
-    t[3] = a->maquina;
-    t[4] = a->puerta == (a->cifrada ? 443 : 80) ? "" : cifras + i;
-    t[5] = fijo[2];
-    for (i = 0; i < 6; i++) {
+    char b[3200], puerta[12], largo[12];
+    const char *cuerpo = h->d->cuerpo, *llave = h->d->llave, *t[12];
+    size_t mide = cuerpo ? strlen(cuerpo) : 0;
+    int n = 0, i = 0, k, total;
+    bool bien;
+    t[i++] = cuerpo ? "POST " : "GET ";
+    t[i++] = *a->camino ? a->camino : "/";
+    t[i++] = " HTTP/1.1\r\nHost: ";
+    t[i++] = a->maquina;
+    if (a->puerta != (a->cifrada ? 443 : 80)) { t[i++] = ":"; t[i++] = cifras(puerta + sizeof puerta, a->puerta); }
+    t[i++] = "\r\nUser-Agent: Chipnotik\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n";
+    if (llave) { t[i++] = "Authorization: Bearer "; t[i++] = llave; t[i++] = "\r\n"; }
+    for (total = i, i = 0; i < total; i++) {
         k = (int)strlen(t[i]);
-        if (n + k > (int)sizeof b) return false;
+        if (n + k > (int)sizeof b - 100) return false;   // (100, para lo que queda por poner)
         memcpy(b + n, t[i], (size_t)k);
         n += k;
     }
-    return escribe(h, b, n);
+    i = 0;
+    if (cuerpo) { t[i++] = "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: "; t[i++] = cifras(largo + sizeof largo, (uint32_t)mide); t[i++] = "\r\n"; }
+    t[i++] = "\r\n";
+    for (total = i, i = 0; i < total; i++) { k = (int)strlen(t[i]); memcpy(b + n, t[i], (size_t)k); n += k; }
+    bien = escribe(h, b, n) && (!mide || escribe(h, cuerpo, (int)mide));
+    borra(b, sizeof b);
+    return bien;
 }
 
 // El siguiente byte de la respuesta, o -1.
@@ -576,7 +608,7 @@ int descarga(Enlace *e, const char *url, Descarga *d) {
     int vez, que = 0, r = 3;
     uint32_t llevaba = 0;
     d->motivo[0] = 0;
-    if (strlen(url) >= sizeof donde) return falla(d, "Esa dirección no vale", NULL, NULL);
+    if (strlen(url) >= sizeof donde || (d->llave && !llave_vale(d->llave)) || (d->cuerpo && strlen(d->cuerpo) > 16384)) return falla(d, "Esa dirección no vale", NULL, NULL);
     strcpy(donde, url);
     if (!(h = pide_memoria(sizeof *h))) return falla(d, "No queda memoria", NULL, NULL);
     // Como mucho, tres veces a otro sitio.
@@ -590,12 +622,13 @@ int descarga(Enlace *e, const char *url, Descarga *d) {
             que = pide(h, &a) ? respuesta(h, otra, sizeof otra) : 0;
             if (que == 200) r = 1;
             else if (que == 404) r = 2;
+            else if (que == 401) { r = 4; falla(d, "La cuenta ya no reconoce a este Chipnotik", NULL, NULL); }
             else if (!que) falla(d, a.maquina, d->n >= d->tope ? " manda más de lo que debe" : " ha contestado algo que no entiendo, o se ha cortado", NULL);
             else falla(d, a.maquina, " ahora no puede atender", NULL);
         } else que = 0;
         cuelga(h);
         llevaba = lleva(h);
-        if (que != 301 && que != 302 && que != 303 && que != 307 && que != 308) break;
+        if ((que != 301 && que != 302 && que != 303 && que != 307 && que != 308) || d->llave || d->cuerpo) break;
         d->motivo[0] = 0;
         if (otra[0] == '/' && otra[1] != '/') {
             // En la misma máquina. `a.camino` apunta dentro de `donde`: lo de delante se queda.
