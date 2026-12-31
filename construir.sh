@@ -12,10 +12,11 @@ R=$(cd "$(dirname "$0")" && pwd); cd "$R"
 SIS=${1:?di amigaos4 o morphos}; QUE=${2:-todo}
 case $SIS in
     amigaos4) IMG=os4-gcc11; GCC="/opt/ppc-amigaos/bin/ppc-amigaos-gcc"; SUYO="-mcrt=newlib";;
-    morphos) IMG=mos-gcc11; GCC="/gg/bin/ppc-morphos-gcc"; SUYO="-noixemul";;
+    # mos_fin.h: sin él, los programas en C se quedan colgados al salir.
+    morphos) IMG=mos-gcc11; GCC="/gg/bin/ppc-morphos-gcc"; SUYO="-noixemul"; FIN="-include $R/corto/mos_fin.h";;
     *) echo "no conozco $SIS"; exit 1;;
 esac
-F=$R/build/fuentes-$SIS; S=$R/build/$SIS
+FIN=${FIN:-}; F=$R/build/fuentes-$SIS; S=$R/build/$SIS
 caja() { podman run --rm --network none -v "$R:$R" -w "$F" "docker.io/walkero/amigagccondocker:$IMG" "$@"; }
 
 if [ "$QUE" = gcc ]; then
@@ -37,9 +38,11 @@ mkdir -p "$S/objeto" "$F"
 if [ "$QUE" = todo ]; then
     rm -rf "$F"; mkdir -p "$F"
     git -C "${CHIPNOTIK:-../chipnotik}" archive HEAD bibliotecas comun maquinas musica ventana chipnotik.pacto a_wav.pacto | tar x -C "$F"
-    cp corto/sinte.pacto "$F/bibliotecas/"
+    # Lo de aquí, encima de lo suyo.
+    cp corto/sinte.pacto "$F/bibliotecas/"; cp ventana/* "$F/ventana/"; cp chipnotik.pacto "$F/"
 fi
-cp bibliotecas/* "$F/bibliotecas/"; cp pacto.toml "$F/"
+cp bibliotecas/* "$F/bibliotecas/"; cp pacto.toml lanzador.c "$F/"
+printf '#define VERSION_AQUI "%s"\n#define DIA_AQUI "%s"\n' "$(cat VERSION)" "$(git log -1 --format=%cd --date=format:%-d.%-m.%Y -- VERSION)" > "$F/bibliotecas/version.h"
 mkdir -p "$F/build/sqlite"; cp "${SQLITE:?di dónde está sqlite3.c}"/sqlite3.[ch] "$F/build/sqlite/"
 if [ ! -f "$S/objeto/sqlite.o" ]; then
     caja "$GCC" $SUYO -std=gnu17 -O2 -w -DSQLITE_OS_OTHER=1 -DSQLITE_THREADSAFE=0 -DSQLITE_TEMP_STORE=3 -DSQLITE_OMIT_LOAD_EXTENSION \
@@ -52,7 +55,10 @@ else
     mapfile -t a < "$S/objeto/orden"
     caja "$GCC" "${a[@]}"
 fi
-rm -rf "$S/Chipnotik"; mkdir -p "$S/Chipnotik/letras"
-cp "$S/chipnotik" "$S/Chipnotik/Chipnotik"
-for l in NotoSans-Regular NotoSans-Bold NotoSansMono-Regular; do cp "${NOTO:-/usr/share/fonts/noto}/$l.ttf" "$S/Chipnotik/letras/"; done
-ls -l "$S/Chipnotik"
+caja "$GCC" $SUYO $FIN -std=gnu17 -O2 -Wall -Wextra -Wno-pointer-sign -Wno-deprecated-declarations -Ibibliotecas lanzador.c -o build/lanzador
+D=$S/Chipnotik
+rm -rf "$D"; mkdir -p "$D/programa/letras"
+cp "$F/build/lanzador" "$D/Chipnotik"
+cp "$S/chipnotik" "$D/programa/"
+for l in NotoSans-Regular NotoSans-Bold NotoSansMono-Regular; do cp "${NOTO:-/usr/share/fonts/noto}/$l.ttf" "$D/programa/letras/"; done
+ls -lR "$D"

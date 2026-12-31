@@ -20,11 +20,17 @@ bool pacto_sdl_completa(PactoVentana *v, bool si);
 bool pacto_sdl_se_ve(PactoVentana *v);
 bool pacto_sdl_en_vela(PactoVentana *v, bool si);
 bool pacto_sdl_ensena(PactoVentana *v, const uint32_t *px, uint64_t n, int32_t an, int32_t al);
+void pacto_sdl_capa(PactoVentana *v, int32_t x, int32_t y, int32_t an, int32_t al);
+bool pacto_sdl_capa_nueva(PactoVentana *v);
+bool pacto_sdl_repite(PactoVentana *v);
+void pacto_sdl_raton(PactoVentana *v, bool si);
 int32_t pacto_sdl_evento(PactoVentana *v, int32_t ms, int32_t *d);
 const char *pacto_sdl_soltado(PactoVentana *v);
 void pacto_sdl_pide_carpeta(PactoVentana *v);
 int32_t pacto_sdl_clase_soltado(PactoVentana *v);
 int32_t pacto_sdl_guarda_soltado(PactoVentana *v, const uint8_t *carpeta, const uint8_t *destino, int64_t tope);
+const char *pacto_sdl_senala(const uint8_t *ruta);
+void pacto_sdl_asoma(void);
 SDL_AudioStream *pacto_sdl_sonido(int32_t frecuencia, int32_t canales);
 void pacto_sdl_calla(SDL_AudioStream *a);
 bool pacto_sdl_pon(SDL_AudioStream *a, const int16_t *m, uint64_t n);
@@ -45,6 +51,8 @@ bool SDL_ClearAudioStream(SDL_AudioStream *a);
 #include <intuition/intuitionbase.h>
 #include <workbench/startup.h>
 #include <workbench/workbench.h>
+#include <libraries/asl.h>
+#include <proto/asl.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
 #include <proto/graphics.h>
@@ -184,8 +192,8 @@ void SDL_Delay(uint32_t ms) {
 
 // --- textos: aquí son de un byte por letra (ISO 8859-1), y en Pacto, UTF-8 ---
 
-// De UTF-8. Lo que no cabe sale como "?". `d` tiene sitio para `n`, con el cero.
-static void a_latin(const uint8_t *s, char *d, size_t n) {
+// De UTF-8, también para los demás puentes. Lo que no cabe sale como "?". `d` tiene sitio para `n`, con el cero.
+void pacto_a_latin(const uint8_t *s, char *d, size_t n) {
     size_t k = 0;
     while (*s && k + 1 < n) {
         if (*s < 0x80) d[k++] = (char)*s++;
@@ -193,6 +201,16 @@ static void a_latin(const uint8_t *s, char *d, size_t n) {
         else { d[k++] = '?'; s++; while ((*s & 0xC0) == 0x80) s++; }
     }
     d[k] = 0;
+}
+
+// Al revés. `d` tiene sitio para el doble de letras, con el cero.
+static void a_utf8(const char *s, char *d) {
+    for (; *s; s++) {
+        uint8_t c = (uint8_t)*s;
+        if (c >= 0x80) { *d++ = (char)(0xC0 | c >> 6); c = 0x80 | (c & 0x3F); }
+        *d++ = (char)c;
+    }
+    *d = 0;
 }
 
 // --- la ventana ---
@@ -210,6 +228,8 @@ struct PactoVentana {
     char soltado[1024];                                  // la ruta, como la escribe el sistema
     char soltado8[2048];                                 // y en UTF-8
 };
+
+static void acaba_dialogo(void);
 
 static void cierra_w(PactoVentana *v) {
     if (v->app) RemoveAppWindow(v->app);
@@ -240,20 +260,24 @@ static bool abre_w(PactoVentana *v, int32_t an, int32_t al) {
     return true;
 }
 
+static PactoVentana *la_unica;                           // la que hay abierta
+
 PactoVentana *pacto_sdl_abre(const uint8_t *titulo, int32_t an, int32_t al) {
     PactoVentana *v;
     if (!prepara()) return NULL;
     if (!(v = calloc(1, sizeof *v))) { error = "no queda memoria"; return NULL; }
-    a_latin(titulo, v->titulo, sizeof v->titulo);
+    pacto_a_latin(titulo, v->titulo, sizeof v->titulo);
     v->x = 20; v->y = 30;
     v->puerto = CreateMsgPort();
     if (!abre_w(v, an, al)) { pacto_sdl_cierra(v); return NULL; }
-    return v;
+    return la_unica = v;
 }
 
 void pacto_sdl_cierra(PactoVentana *v) {
     struct Message *m;
     if (!v) return;
+    if (la_unica == v) la_unica = NULL;
+    acaba_dialogo();
     cierra_w(v);
     if (v->puerto) {
         while ((m = GetMsg(v->puerto))) ReplyMsg(m);
@@ -269,7 +293,7 @@ void pacto_sdl_tamano(PactoVentana *v, int32_t *t) {
 }
 
 bool pacto_sdl_titulo(PactoVentana *v, const uint8_t *t) {
-    a_latin(t, v->titulo, sizeof v->titulo);
+    pacto_a_latin(t, v->titulo, sizeof v->titulo);
     if (v->w && !v->completa) SetWindowTitles(v->w, v->titulo, (STRPTR)~0UL);
     return true;
 }
@@ -291,8 +315,21 @@ bool pacto_sdl_completa(PactoVentana *v, bool si) {
 // Con otra pantalla delante, no se ve.
 bool pacto_sdl_se_ve(PactoVentana *v) { return v->w && ((struct IntuitionBase *)IntuitionBase)->FirstScreen == v->w->WScreen; }
 
-// Falta: ninguno de los dos sistemas tiene la misma forma de parar el salvapantallas.
+// Solo lo pide un vídeo, y aquí se ven en otro programa. Lo mismo con la capa, que es donde Linux los enseña, y con el ratón.
 bool pacto_sdl_en_vela(PactoVentana *v, bool si) { (void)v; (void)si; return false; }
+void pacto_sdl_capa(PactoVentana *v, int32_t x, int32_t y, int32_t an, int32_t al) { (void)v; (void)x; (void)y; (void)an; (void)al; }
+bool pacto_sdl_capa_nueva(PactoVentana *v) { (void)v; return false; }
+bool pacto_sdl_repite(PactoVentana *v) { (void)v; return false; }
+void pacto_sdl_raton(PactoVentana *v, bool si) { (void)v; (void)si; }
+
+// Pone la ventana delante de todo.
+void pacto_sdl_asoma(void) {
+    PactoVentana *v = la_unica;
+    if (!v || !v->w) return;
+    ScreenToFront(v->w->WScreen);
+    WindowToFront(v->w);
+    ActivateWindow(v->w);
+}
 
 bool pacto_sdl_ensena(PactoVentana *v, const uint32_t *px, uint64_t n, int32_t an, int32_t al) {
     int32_t t[2];
@@ -381,26 +418,138 @@ static int32_t de_intuition(PactoVentana *v, struct IntuiMessage *m, int32_t *d)
 
 // Un icono soltado: su ruta entera. Si son varios, el primero.
 static bool de_icono(PactoVentana *v, struct AppMessage *m) {
-    size_t i, k = 0;
     if (m->am_NumArgs < 1 || !NameFromLock(m->am_ArgList[0].wa_Lock, v->soltado, sizeof v->soltado)) return false;
     if (*m->am_ArgList[0].wa_Name && !AddPart(v->soltado, m->am_ArgList[0].wa_Name, sizeof v->soltado)) return false;
-    for (i = 0; v->soltado[i]; i++) {
-        uint8_t c = (uint8_t)v->soltado[i];
-        if (c >= 0x80) { v->soltado8[k++] = (char)(0xC0 | c >> 6); c = 0x80 | (c & 0x3F); }
-        v->soltado8[k++] = (char)c;
-    }
-    v->soltado8[k] = 0;
+    a_utf8(v->soltado, v->soltado8);
     return true;
 }
 
-// Falta el diálogo de elegir una carpeta: el de asl.library espera a la persona, y mientras tanto nadie pondría sonido.
-static bool sin_dialogo;
+// Un cajón o un fichero, por su nombre entero, con el de su disco: "Work:M\xFAsica/tema.mod". Si no está, "".
+static void nombre_entero(PactoVentana *v, const char *n) {
+    BPTR c = Lock(n, SHARED_LOCK);
+    v->soltado[0] = 0;
+    if (c) {
+        if (!NameFromLock(c, v->soltado, sizeof v->soltado)) v->soltado[0] = 0;
+        UnLock(c);
+    }
+    a_utf8(v->soltado, v->soltado8);
+}
+
+// Lo mismo que si lo soltaran en la ventana, si quien lo da es otro programa por el puerto ARexx.
+const char *pacto_sdl_senala(const uint8_t *ruta) {
+    char r[1026];
+    if (!la_unica) return "";
+    pacto_a_latin(ruta, r, sizeof r);
+    if (*r && strlen(r) < 1024) nombre_entero(la_unica, r); else la_unica->soltado[0] = la_unica->soltado8[0] = 0;
+    return la_unica->soltado8;
+}
+
+// --- el diálogo de elegir una carpeta ---
+//
+// El de asl.library no vuelve hasta que la persona acaba: lo abre un proceso aparte, y la música sigue.
+
+enum { SIN_ABRIR, ABIERTO, ELEGIDA, DEJADO, NO_HAY };
+static struct {
+    struct Task *yo;
+    BYTE avisa;
+    volatile int como;
+    struct FileRequester *volatile pide;
+    char carpeta[1024];                                  // con la que empieza, y luego la elegida
+} dialogo = { NULL, -1, SIN_ABRIR, NULL, "" };
+
+static void elige(void) {
+    int como = NO_HAY;
+    struct Library *AslBase = OpenLibrary("asl.library", 38);
+#ifdef __amigaos4__
+    struct AslIFace *IAsl = AslBase ? (struct AslIFace *)GetInterface(AslBase, "main", 1, NULL) : NULL;
+    if (IAsl) {
+#else
+    if (AslBase) {
+#endif
+        struct FileRequester *f = AllocAslRequestTags(ASL_FileRequest, ASLFR_TitleText, (ULONG)"Elige la carpeta de tu m\xFAsica", ASLFR_DrawersOnly, TRUE,
+            ASLFR_RejectIcons, TRUE, ASLFR_InitialDrawer, (ULONG)dialogo.carpeta, TAG_DONE);
+        if (f) {
+            dialogo.pide = f;
+            como = DEJADO;
+            if (AslRequest(f, NULL) && f->fr_Drawer && strlen(f->fr_Drawer) < sizeof dialogo.carpeta) {
+                strcpy(dialogo.carpeta, f->fr_Drawer);
+                como = ELEGIDA;
+            }
+            Forbid();
+            dialogo.pide = NULL;
+            Permit();
+            FreeAslRequest(f);
+        }
+#ifdef __amigaos4__
+        DropInterface((struct Interface *)IAsl);
+    }
+#else
+    }
+#endif
+    if (AslBase) CloseLibrary(AslBase);
+    // Desde aquí no se le quita el turno: el programa puede estar esperando para acabar.
+    Forbid();
+    dialogo.como = como;
+    Signal(dialogo.yo, 1UL << dialogo.avisa);
+}
+
+void pacto_sdl_pide_carpeta(PactoVentana *v) {
+    (void)v;
+    if (dialogo.como != SIN_ABRIR) return;
+    if (dialogo.avisa < 0) dialogo.avisa = AllocSignal(-1);
+    dialogo.yo = FindTask(NULL);
+    if (!NameFromLock(((struct Process *)FindTask(NULL))->pr_CurrentDir, dialogo.carpeta, sizeof dialogo.carpeta)) dialogo.carpeta[0] = 0;
+    dialogo.como = ABIERTO;
+    if (dialogo.avisa < 0 || !CreateNewProcTags(NP_Entry, (ULONG)elige, NP_Name, (ULONG)"Chipnotik: carpeta", NP_StackSize, 65536,
+#ifdef __MORPHOS__
+            NP_CodeType, CODETYPE_PPC,
+#endif
+            TAG_DONE)) dialogo.como = NO_HAY;
+}
+
+// Si se cierra el programa con el diálogo abierto, se cierra también: su código no puede quedarse sin él.
+static void acaba_dialogo(void) {
+    if (dialogo.como == ABIERTO) {
+        struct Library *AslBase = OpenLibrary("asl.library", 45);
+#ifdef __amigaos4__
+        struct AslIFace *IAsl = AslBase ? (struct AslIFace *)GetInterface(AslBase, "main", 1, NULL) : NULL;
+#endif
+        while (dialogo.como == ABIERTO) {
+            Forbid();
+#ifdef __amigaos4__
+            if (IAsl && dialogo.pide) AbortAslRequest(dialogo.pide);
+#else
+            if (AslBase && dialogo.pide) AbortAslRequest(dialogo.pide);
+#endif
+            Permit();
+            Delay(5);
+        }
+#ifdef __amigaos4__
+        if (IAsl) DropInterface((struct Interface *)IAsl);
+#endif
+        if (AslBase) CloseLibrary(AslBase);
+    }
+    if (dialogo.avisa >= 0) FreeSignal(dialogo.avisa);
+    dialogo.avisa = -1;
+    dialogo.como = SIN_ABRIR;
+}
+
+// Lo que ha pasado con él, como evento. La carpeta se da con el nombre de su disco: "Work:Música".
+static int32_t del_dialogo(PactoVentana *v) {
+    int como = dialogo.como;
+    if (como != ELEGIDA && como != DEJADO && como != NO_HAY) return 0;
+    dialogo.como = SIN_ABRIR;
+    if (como != ELEGIDA) return como == NO_HAY ? 10 : 8;
+    nombre_entero(v, dialogo.carpeta);
+    return 9;
+}
 
 // El siguiente evento, con los mismos números que en el puente de SDL. Espera como mucho `ms`.
+unsigned long pacto_otra_senal;                          // la del puerto ARexx (arexx_puente.c): deja de esperar, y ya lo mira él
+
 int32_t pacto_sdl_evento(PactoVentana *v, int32_t ms, int32_t *d) {
     int32_t r = 0;
     bool fin = ms <= 0;
-    if (sin_dialogo) { sin_dialogo = false; return 10; }
     if (ms > 0) encarga_reloj(ms);
     for (;;) {
         struct IntuiMessage *m;
@@ -408,11 +557,12 @@ int32_t pacto_sdl_evento(PactoVentana *v, int32_t ms, int32_t *d) {
         ULONG oye, llega;
         while (!r && v->w && (m = (struct IntuiMessage *)GetMsg(v->w->UserPort))) { r = de_intuition(v, m, d); ReplyMsg((struct Message *)m); }
         if (!r && v->puerto && (p = (struct AppMessage *)GetMsg(v->puerto))) { if (de_icono(v, p)) r = 7; ReplyMsg((struct Message *)p); }
+        if (!r) r = del_dialogo(v);
         if (r || fin) break;
-        oye = SIGBREAKF_CTRL_C | 1UL << reloj_puerto->mp_SigBit | (v->w ? 1UL << v->w->UserPort->mp_SigBit : 0) | (v->puerto ? 1UL << v->puerto->mp_SigBit : 0);
+        oye = SIGBREAKF_CTRL_C | 1UL << reloj_puerto->mp_SigBit | (v->w ? 1UL << v->w->UserPort->mp_SigBit : 0) | (v->puerto ? 1UL << v->puerto->mp_SigBit : 0) | (dialogo.avisa >= 0 ? 1UL << dialogo.avisa : 0) | pacto_otra_senal;
         llega = Wait(oye);
         if (llega & SIGBREAKF_CTRL_C) { r = 1; break; }
-        if (CheckIO((struct IORequest *)reloj)) fin = true;
+        if (llega & pacto_otra_senal || CheckIO((struct IORequest *)reloj)) fin = true;
     }
     if (ms > 0) quita_reloj();
     if (!r && (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C)) r = 1;
@@ -421,7 +571,25 @@ int32_t pacto_sdl_evento(PactoVentana *v, int32_t ms, int32_t *d) {
 
 const char *pacto_sdl_soltado(PactoVentana *v) { return v->soltado8; }
 
-void pacto_sdl_pide_carpeta(PactoVentana *v) { (void)v; sin_dialogo = true; }
+// ¿Se puede escribir en el disco de esa carpeta?
+static bool de_solo_leer(const char *ruta) {
+    BPTR c = Lock(ruta, SHARED_LOCK);
+    bool si = false;
+    if (!c) return false;
+#ifdef __amigaos4__
+    {
+        struct InfoData *d = AllocDosObject(DOS_INFODATA, NULL);
+        if (d) { si = GetDiskInfoTags(GDI_LockInput, (ULONG)c, GDI_InfoData, (ULONG)d, TAG_DONE) && d->id_DiskState == ID_DISKSTATE_WRITE_PROTECTED; FreeDosObject(DOS_INFODATA, d); }
+    }
+#else
+    {
+        struct InfoData d __attribute__((aligned(16)));
+        si = Info(c, &d) && d.id_DiskState == ID_WRITE_PROTECTED;
+    }
+#endif
+    UnLock(c);
+    return si;
+}
 
 int32_t pacto_sdl_clase_soltado(PactoVentana *v) {
     struct stat s;
@@ -429,7 +597,8 @@ int32_t pacto_sdl_clase_soltado(PactoVentana *v) {
     if (!n || stat(v->soltado, &s)) return 0;
     if (S_ISREG(s.st_mode)) return 1;
     if (!S_ISDIR(s.st_mode)) return 0;
-    return v->soltado[n - 1] == ':' ? 4 : 2;             // un disco entero
+    if (v->soltado[n - 1] == ':') return 4;              // un disco entero
+    return de_solo_leer(v->soltado) ? 3 : 2;
 }
 
 static bool iguales(FILE *a, FILE *b) {
@@ -450,8 +619,8 @@ int32_t pacto_sdl_guarda_soltado(PactoVentana *v, const uint8_t *carpeta, const 
     BPTR cierre;
     size_t n;
     int32_t r = 4;
-    a_latin(carpeta, c, sizeof c);
-    a_latin(destino, f, sizeof f);
+    pacto_a_latin(carpeta, c, sizeof c);
+    pacto_a_latin(destino, f, sizeof f);
     if (stat(v->soltado, &s) || !S_ISREG(s.st_mode)) return 4;
     if (s.st_size > tope) return 3;
     if (!(de = fopen(v->soltado, "rb"))) return 4;

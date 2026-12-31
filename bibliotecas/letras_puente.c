@@ -8,13 +8,13 @@
 
 typedef struct PactoTipo {
     FT_Library lib;
-    FT_Face cara, otra;                                  // el tipo, y el de los caracteres que a este le faltan
-    int px, buscada;
+    FT_Face cara, otras[2];                              // el tipo, y los de los caracteres que a este le faltan
+    int px, buscadas;
 } PactoTipo;
 
 void pacto_letras_cierra(PactoTipo *t) {
     if (!t) return;
-    if (t->otra) FT_Done_Face(t->otra);
+    for (int i = 0; i < 2; i++) if (t->otras[i]) FT_Done_Face(t->otras[i]);
     if (t->cara) FT_Done_Face(t->cara);
     if (t->lib) FT_Done_FreeType(t->lib);
     free(t);
@@ -55,9 +55,12 @@ int32_t pacto_letras_dibuja(PactoTipo *t, uint32_t c, uint8_t *m, int32_t *d) {
     int an, al, y;
     memset(d, 0, 5 * sizeof *d);
     if (!g && c > 127) {
-        // El japonés, si está el tipo que lo tiene: ocupa mucho y no todos lo querrán.
-        if (!t->buscada) { t->buscada = 1; t->otra = abre(t, "otras.ttf"); }
-        if (t->otra && (g = FT_Get_Char_Index(t->otra, c))) cara = t->otra;
+        // Las flechas y dibujos de este tamaño están en el Mono. El japonés, en otras.ttf, si se pone: ocupa mucho y no todos lo querrán.
+        static const char *const ficheros[2] = { "NotoSansMono-Regular.ttf", "otras.ttf" };
+        for (int i = 0; i < 2 && !g; i++) {
+            if (!(t->buscadas & 1 << i)) { t->buscadas |= 1 << i; t->otras[i] = abre(t, ficheros[i]); }
+            if (t->otras[i] && (g = FT_Get_Char_Index(t->otras[i], c))) cara = t->otras[i];
+        }
     }
     if (FT_Load_Glyph(cara, g, FT_LOAD_RENDER | FT_LOAD_TARGET_LIGHT)) return 0;
     s = cara->glyph;

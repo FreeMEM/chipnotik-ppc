@@ -4,7 +4,7 @@
     pruebas/vivo.py aos4|mos fichero,fichero... paso paso...
 
 Los ficheros van en un CD, "CORTO:". Los pasos, en orden:
-    orden:TEXTO        lanza esa orden y espera; enseña lo que diga
+    orden:TEXTO        lanza esa orden y espera; enseña lo que diga. Con larga:TEXTO, espera hasta un minuto en vez de 12 segundos
     lanza:TEXTO        la lanza y sigue. Lo que diga queda en RAM:dice
     lee:RUTA           enseña un fichero de allí
     pon:FICHERO=RUTA   deja allí uno de aquí
@@ -78,8 +78,8 @@ def main():
             print(f"[{time.time() - t0:.0f} s] arrancado", flush=True)
             for p in pasos:
                 que, _, x = p.partition(":")
-                if que == "orden":
-                    r = m.run(x, 12)
+                if que in ("orden", "larga"):
+                    r = m.run(x, 60 if que == "larga" else 12)
                     print(f"{x} -> {r[0]}\n{r[1][-3000:]}")
                 elif que == "lanza":
                     m.put("RAM:lanza", f"Stack 200000\nCD CORTO:\n{x}\n".encode("latin-1"))

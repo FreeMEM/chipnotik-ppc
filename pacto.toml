@@ -37,9 +37,16 @@ libs = ["-L/gg/usr/local/lib", "-lfreetype"]
 [biblioteca.systemd]
 nivel = "c"
 trozos = ["bibliotecas/mando_puente.c"]
-motivo = "Un hueco: aquí no hay D-Bus. El puerto ARexx irá en su sitio."
+motivo = "Un hueco: aquí no hay D-Bus. En su sitio está el puerto ARexx."
 
 [biblioteca.libcurl]
 nivel = "c"
-trozos = ["bibliotecas/red_puente.c", "bibliotecas/escena_puente.c"]
-motivo = "Un hueco: la conexión con la web es el paso 6 del plan, y no hay ventana de vídeo."
+trozos = ["bibliotecas/red_puente.c", "bibliotecas/descarga.c", "bibliotecas/escena_puente.c"]
+motivo = "La conexión con la web, con el cifrado de cada sistema: AmiSSL en AmigaOS 4 y la OpenSSL de MorphOS. Aquí no hay curl."
+[biblioteca.libcurl.morphos]
+libs = ["-lssl_sharedext", "-lcrypto_sharedext"]
+
+[biblioteca.amiga]
+nivel = "c"
+trozos = ["bibliotecas/arexx_puente.c"]
+motivo = "El puerto ARexx, y lo demás que solo hay en estos sistemas."
