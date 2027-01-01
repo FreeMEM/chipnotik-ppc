@@ -62,6 +62,7 @@ fn cada_cuanto(se_maneja: Bool, cuesta: U64, cede: U64) -> U64 {
 
 fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo: Key[Clock]) -> Result[(), Text] effects { par, extern, console.print, alloc, clock.read, fs.read, fs.write } {
     let db = retro.abre_coleccion(ref leer, ref escribir)?;
+    amiga.minimo(retro.ancho_minimo(1), retro.alto_minimo(1));
     let v = sdl.abrir_ventana(ref "Chipnotik", 1120, 720)?;
     let s = sdl.abrir_sonido(48000, 2)?;
     let mut t = estilo.abre_letras()?;
@@ -86,8 +87,12 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
         let visible = sdl.se_ve(ref v);
         if not quieto or visible and not se_veia { cambia = true; }
         se_veia = visible;
-        let m = sdl.tamano(ref v);
-        if m[0] != l.an or m[1] != l.al { if m[0] > 0 and m[1] > 0 { l = lienzo.nuevo(m[0], m[1]); cambia = true; } }
+        let mide = sdl.tamano(ref v);
+        if mide[0] > 0 and mide[1] > 0 {
+            let an = retro.ancho_minimo(mide[0]);
+            let al = retro.alto_minimo(mide[1]);
+            if an != l.an or al != l.al { l = lienzo.nuevo(an, al); cambia = true; }
+        }
         let prepara = a.faltan.len() + a.llegan.len() + a.mide.len() + a.vueltas.len() > 0;
         let ritmo = cada_cuanto(prepara or sdl.ahora() - tocada < 1000, cuesta, cede);
         let van = sdl.ahora() - pintado;

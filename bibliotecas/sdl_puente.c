@@ -31,6 +31,7 @@ int32_t pacto_sdl_clase_soltado(PactoVentana *v);
 int32_t pacto_sdl_guarda_soltado(PactoVentana *v, const uint8_t *carpeta, const uint8_t *destino, int64_t tope);
 const char *pacto_sdl_senala(const uint8_t *ruta);
 void pacto_sdl_asoma(void);
+void pacto_sdl_minimo(int32_t an, int32_t al);           // lo que menos mide la ventana por dentro; antes de abrirla
 SDL_AudioStream *pacto_sdl_sonido(int32_t frecuencia, int32_t canales);
 void pacto_sdl_calla(SDL_AudioStream *a);
 bool pacto_sdl_pon(SDL_AudioStream *a, const int16_t *m, uint64_t n);
@@ -245,6 +246,13 @@ static void cierra_w(PactoVentana *v) {
     v->w = NULL;
 }
 
+// Lo menos que puede medir la ventana por dentro. Lo dice chipnotik.pacto antes de abrirla.
+static int32_t an_minimo = 320, al_minimo = 200;
+
+void pacto_sdl_minimo(int32_t an, int32_t al) { an_minimo = an; al_minimo = al; }
+
+static int32_t menor(int32_t a, int32_t b) { return a < b ? a : b; }
+
 static bool abre_w(PactoVentana *v, int32_t an, int32_t al) {
     struct Screen *s = LockPubScreen(NULL);
     ULONG oye = IDCMP_CLOSEWINDOW | IDCMP_NEWSIZE | IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_REFRESHWINDOW | IDCMP_ACTIVEWINDOW;
@@ -258,11 +266,14 @@ static bool abre_w(PactoVentana *v, int32_t an, int32_t al) {
     } else {
         v->w = OpenWindowTags(NULL, WA_PubScreen, (ULONG)s, WA_Title, (ULONG)v->titulo, WA_InnerWidth, an, WA_InnerHeight, al, WA_AutoAdjust, TRUE,
             WA_Left, v->x, WA_Top, v->y, WA_DragBar, TRUE, WA_DepthGadget, TRUE, WA_CloseGadget, TRUE, WA_SizeGadget, TRUE, WA_SizeBBottom, TRUE,
-            WA_MinWidth, 320, WA_MinHeight, 200, WA_MaxWidth, ~0, WA_MaxHeight, ~0,
+            WA_MinWidth, menor(an_minimo, s->Width), WA_MinHeight, menor(al_minimo, s->Height), WA_MaxWidth, ~0, WA_MaxHeight, ~0,
             WA_Activate, TRUE, WA_ReportMouse, TRUE, WA_RMBTrap, TRUE, WA_SimpleRefresh, TRUE, WA_IDCMP, oye, TAG_DONE);
     }
     UnlockPubScreen(NULL, s);
     if (!v->w) { error = "no se abre la ventana"; return false; }
+    // Lo que ocupan los bordes solo se sabe con la ventana abierta. En una pantalla pequeña no cabe tanto: entonces, lo que haya cabido.
+    if (!v->completa) WindowLimits(v->w, menor(an_minimo + v->w->BorderLeft + v->w->BorderRight, v->w->Width),
+        menor(al_minimo + v->w->BorderTop + v->w->BorderBottom, v->w->Height), 0, 0);
     if (v->puerto) v->app = AddAppWindow(0, 0, v->w, v->puerto, TAG_DONE);      // (sin escritorio no hay iconos que soltar)
     return true;
 }
