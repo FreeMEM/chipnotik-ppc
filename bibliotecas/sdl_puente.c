@@ -232,6 +232,9 @@ struct PactoVentana {
     ULONG seg, mic;                                      // el clic de antes, para los dobles
     int32_t veces;
     bool dentro;                                         // el último clic ha sido dentro, no en el borde
+    uint32_t *antes;                                     // lo último que se enseñó, para mandar solo lo que cambia. NULL si no hay memoria
+    int32_t lleva[4];                                    // lo que medían el dibujo y la ventana entonces
+    bool todo;                                           // hay que enseñarlo entero: la ventana es nueva, o algo la ha tapado
     char titulo[256];
     char soltado[1024];                                  // la ruta, como la escribe el sistema
     char soltado8[2048];                                 // y en UTF-8
@@ -242,6 +245,7 @@ static void acaba_dialogo(void);
 static void cierra_w(PactoVentana *v) {
     if (v->app) RemoveAppWindow(v->app);
     if (v->w) CloseWindow(v->w);
+    v->todo = true;
     v->app = NULL;
     v->w = NULL;
 }
@@ -299,6 +303,7 @@ void pacto_sdl_cierra(PactoVentana *v) {
         while ((m = GetMsg(v->puerto))) ReplyMsg(m);
         DeleteMsgPort(v->puerto);
     }
+    free(v->antes);
     free(v);
 }
 
@@ -347,19 +352,53 @@ void pacto_sdl_asoma(void) {
     ActivateWindow(v->w);
 }
 
+// Un rectángulo del dibujo, a la ventana.
+static void manda(PactoVentana *v, const uint32_t *px, int32_t an, int32_t x, int32_t y, int32_t ancho, int32_t alto) {
+#ifdef __amigaos4__
+    WritePixelArray((uint8 *)px, x, y, (uint32)an * 4, PIXF_A8R8G8B8, v->w->RPort, v->w->BorderLeft + x, v->w->BorderTop + y, ancho, alto);
+#else
+    WritePixelArray((APTR)px, x, y, (UWORD)(an * 4), v->w->RPort, v->w->BorderLeft + x, v->w->BorderTop + y, ancho, alto, RECTFMT_ARGB);
+#endif
+}
+
+// Lo que ha cambiado desde la vez anterior, por franjas. En una máquina de verdad, escribir en la tarjeta gráfica es lo más lento de todo.
+static void manda_cambios(PactoVentana *v, const uint32_t *px, int32_t an, int32_t ancho, int32_t alto) {
+    enum { HUECO = 8 };                                  // filas iguales que no parten una franja: cada llamada también cuesta
+    int32_t y, de = -1, hasta = 0, x0 = 0, x1 = 0;
+    for (y = 0; y < alto; y++) {
+        const uint32_t *n = px + (size_t)y * an;
+        uint32_t *o = v->antes + (size_t)y * an;
+        int32_t i = 0, d = ancho;
+        if (!memcmp(n, o, (size_t)ancho * 4)) {
+            if (de >= 0 && y - hasta >= HUECO) { manda(v, px, an, x0, de, x1 - x0, hasta - de); de = -1; }
+            continue;
+        }
+        while (n[i] == o[i]) i++;
+        while (n[d - 1] == o[d - 1]) d--;
+        memcpy(o + i, n + i, (size_t)(d - i) * 4);
+        if (de < 0) { de = y; x0 = i; x1 = d; }
+        if (i < x0) x0 = i;
+        if (d > x1) x1 = d;
+        hasta = y + 1;
+    }
+    if (de >= 0) manda(v, px, an, x0, de, x1 - x0, hasta - de);
+}
+
 bool pacto_sdl_ensena(PactoVentana *v, const uint32_t *px, uint64_t n, int32_t an, int32_t al) {
-    int32_t t[2];
+    int32_t t[2], *l = v->lleva;
     if (!v->w || an <= 0 || al <= 0 || an > 16000 || n < (uint64_t)an * (uint64_t)al) return false;
     // La ventana puede haber cambiado de tamaño entre medias.
     pacto_sdl_tamano(v, t);
     if (t[0] > an) t[0] = an;
     if (t[1] > al) t[1] = al;
     if (t[0] <= 0 || t[1] <= 0) return true;
-#ifdef __amigaos4__
-    WritePixelArray((uint8 *)px, 0, 0, (uint32)an * 4, PIXF_A8R8G8B8, v->w->RPort, v->w->BorderLeft, v->w->BorderTop, t[0], t[1]);
-#else
-    WritePixelArray((APTR)px, 0, 0, (UWORD)(an * 4), v->w->RPort, v->w->BorderLeft, v->w->BorderTop, t[0], t[1], RECTFMT_ARGB);
-#endif
+    if (an != l[0] || al != l[1]) { free(v->antes); v->antes = malloc((size_t)an * al * 4); v->todo = true; }
+    if (t[0] != l[2] || t[1] != l[3]) v->todo = true;
+    l[0] = an; l[1] = al; l[2] = t[0]; l[3] = t[1];
+    if (v->antes && !v->todo) { manda_cambios(v, px, an, t[0], t[1]); return true; }
+    manda(v, px, an, 0, 0, t[0], t[1]);
+    if (v->antes) memcpy(v->antes, px, (size_t)an * al * 4);
+    v->todo = false;
     return true;
 }
 
@@ -392,6 +431,7 @@ static int32_t de_intuition(PactoVentana *v, struct IntuiMessage *m, int32_t *d)
         // Se da por repintada: quien recibe el evento vuelve a pintarla entera.
         BeginRefresh(v->w);
         EndRefresh(v->w, TRUE);
+        v->todo = true;
         return 8;
     case IDCMP_MOUSEMOVE:
         d[0] = x; d[1] = y;

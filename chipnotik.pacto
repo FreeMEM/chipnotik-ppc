@@ -93,7 +93,8 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
             let al = retro.alto_minimo(mide[1]);
             if an != l.an or al != l.al { l = lienzo.nuevo(an, al); cambia = true; }
         }
-        let prepara = a.faltan.len() + a.llegan.len() + a.mide.len() + a.vueltas.len() > 0;
+        // Medir el volumen y buscar lo que dura no se ve: mientras tanto no hace falta pintar más.
+        let prepara = a.faltan.len() + a.llegan.len() > 0;
         let ritmo = cada_cuanto(prepara or sdl.ahora() - tocada < 1000, cuesta, cede);
         let van = sdl.ahora() - pintado;
         // Aunque falte para pintar, no se duerme más que eso: hay que dar de comer al sonido.

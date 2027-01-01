@@ -76,6 +76,20 @@ el 7 %. En AmigaOS 4 emulado, `1942.sid` está callado unos 500 ms de cada segun
 pasar también. Cuatro de cada diez instrucciones se van en `tarda` y `mueve_env`, de `maquinas/sid.pacto`, que es de Chipnotik: `tarda` rehace
 una tabla de 16 números en cada ciclo de cada voz. Un módulo, un AY, un YM o un SAP suenan sin cortes.
 
+**Cuánto cuesta la ventana.** Con un `.s3m`, más que la música. En AmigaOS 4 emulado, en 5 segundos (01/01/2027):
+
+| | Tocar | Pintar | Mandarlo a la pantalla | Cuadros | Sin hacer nada |
+|---|---|---|---|---|---|
+| 0.4.1 | 1,0 s | 1,9 s | 0,4 s | 83 | 1,7 s |
+| Después | 1,2 s | 1,0 s | 0,1 s | 49 | 2,6 s |
+
+- Mientras se mide el volumen y se busca lo que dura, ya no se pinta más deprisa, porque eso no se ve.
+- A la pantalla solo va lo que ha cambiado desde el cuadro anterior (`manda_cambios`, en `bibliotecas/sdl_puente.c`). En una máquina de
+  verdad, escribir en la tarjeta gráfica puede ser lo más lento, y ahí tendría que notarse más; no se ha podido comprobar.
+- Queda lo de pintar, que es de Chipnotik: unos 21 ms por cuadro aquí, y se rehace entero cada vez.
+
+La 0.3 pintaba 30 veces por segundo costara lo que costara: si un cuadro tarda 33 ms, el procesador no descansa nunca.
+
 Compilar con `-O3` en vez de `-O2`, que es cosa de Pacto, ahorra un 10 % en un SID, entre el 8 y el 12 en ese `.vgm`, PlayStation y X68000, un 4
 en Dreamcast, y nada en Super Nintendo ni en los módulos.
 
