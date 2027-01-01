@@ -51,12 +51,13 @@ fn sin_buscar(a: mut App, leer: ref Key[FsRead], s: ref sdl.Sonido, db: ref Db) 
 }
 
 /// Cada cuántos milisegundos se pinta. Sesenta cuadros por segundo como mucho mientras alguien la maneja o hay algo que preparar; si solo
-/// suena, treinta. Pero estas máquinas pueden tardar en pintar más que en tocar: ni la mitad del tiempo se va en la ventana mientras se
-/// maneja, ni más de la cuarta parte si solo suena. Y si el sonido se ha quedado corto hace poco, lo justo para ver que se mueve.
-fn cada_cuanto(se_maneja: Bool, cuesta: U64, justo: Bool) -> U64 {
-    let base: U64 = if se_maneja { 16 } else { if justo { 250 } else { 33 } };
-    let sale = if se_maneja { cuesta * 2 } else { cuesta * 4 };
-    if sale > 500 { 500 } else { if sale > base { sale } else { base } }
+/// suena, treinta. Pero estas máquinas pueden tardar en pintar más que en tocar: la mitad del tiempo, como mucho, mientras se maneja, y si
+/// solo suena, una parte de cada `cede`.
+fn cada_cuanto(se_maneja: Bool, cuesta: U64, cede: U64) -> U64 {
+    let base: U64 = if se_maneja { 16 } else { 33 };
+    let tope: U64 = if se_maneja { 500 } else { 1000 };
+    let sale = if se_maneja { cuesta * 2 } else { cuesta * cede };
+    if sale > tope { tope } else { if sale > base { sale } else { base } }
 }
 
 fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo: Key[Clock]) -> Result[(), Text] effects { par, extern, console.print, alloc, clock.read, fs.read, fs.write } {
@@ -74,9 +75,12 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
     let mut cambia = true;
     let mut pintado: U64 = 0;
     let mut tocada: U64 = 0;
-    // Lo que cuesta pintar, en milisegundos, y cuándo se quedó el sonido sin nada en la cola.
+    // Lo que cuesta pintar, en milisegundos, y cuándo se quedó el sonido sin nada en la cola. Cada vez que pasa, la ventana cede el doble,
+    // hasta que suena otra canción.
     let mut cuesta: U64 = 0;
     let mut corto: U64 = 0;
+    let mut cede: U64 = 4;
+    let mut suena = "";
     while not a.acaba {
         // Sin nada que mover en la ventana, se espera a que pase algo.
         let visible = sdl.se_ve(ref v);
@@ -85,7 +89,7 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
         let m = sdl.tamano(ref v);
         if m[0] != l.an or m[1] != l.al { if m[0] > 0 and m[1] > 0 { l = lienzo.nuevo(m[0], m[1]); cambia = true; } }
         let prepara = a.faltan.len() + a.llegan.len() + a.mide.len() + a.vueltas.len() > 0;
-        let ritmo = cada_cuanto(prepara or sdl.ahora() - tocada < 1000, cuesta, corto > 0 and sdl.ahora() - corto < 3000);
+        let ritmo = cada_cuanto(prepara or sdl.ahora() - tocada < 1000, cuesta, cede);
         let van = sdl.ahora() - pintado;
         // Aunque falte para pintar, no se duerme más que eso: hay que dar de comer al sonido.
         // Y si la cola no se ha llenado es que la máquina no da para más: entonces no se duerme nada.
@@ -103,7 +107,11 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
         for i in 0..mandos.len() {
             while not a.acaba and arexx.atiende(mut mandos[i], mut a, mut t, ref leer, ref escribir, ref s, ref db, ref v, l.an, l.al) { cambia = true; tocada = sdl.ahora(); }
         }
-        if a.en_marcha and a.sonando.len() > 0 and a.sonando[0].pos > 0 and sdl.pendientes(ref s) == 0 { corto = sdl.ahora(); }
+        let ahora = la_que_suena(ref a);
+        if ahora != suena { suena = ahora; cede = 4; }
+        if a.en_marcha and a.sonando.len() > 0 and a.sonando[0].pos > 0 and sdl.pendientes(ref s) == 0 {
+            if cede < 32 and sdl.ahora() - corto > 1000 { cede = cede * 2; corto = sdl.ahora(); }
+        }
         alimenta(mut a, ref leer, ref s, ref db);
         retro.mira(mut a, ref leer, ref s, ref db);
         if retro.mira_web(mut a, ref leer, ref escribir, ref s, ref db) { cambia = true; }
