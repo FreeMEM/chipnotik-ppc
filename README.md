@@ -26,7 +26,7 @@ The window is in Spanish for now.
 
 ## What it does
 
-- Plays the same formats as Chipnotik 0.4.0, and shows their waves and patterns. MIDI files make no sound.
+- Plays the same formats as Chipnotik 0.4.1, and shows their waves and patterns. MIDI files make no sound.
 - Brings the music of [chipnotik.freemem.space](https://chipnotik.freemem.space): search, press and it plays. The connection is encrypted
   and it checks who it is talking to ([how](docs/WEB.md), in Spanish).
 - Keeps your favourites and your lists, with songs from the web and from your disk. With an account you have them on the web and on your

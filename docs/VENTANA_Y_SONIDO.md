@@ -59,6 +59,11 @@ un YM o un SAP suenan sin cortes.
 Para medirlo: se graba con `graba:` de `pruebas/vivo.py`. En MorphOS no sirve: la misma prueba da entre 40 y 300 ms callados por segundo,
 según lo cargado que esté el ordenador.
 
+**Lo menos que mide la ventana.** Lo dice Chipnotik (`retro.ancho_minimo` y `alto_minimo`), y `amiga.minimo` se lo pasa al puente antes de
+abrirla. En una pantalla más pequeña, lo que quepa: el dibujo no encoge, y se ve hasta donde llegue. En la 0.4.0 el mínimo era de 320 por
+200, y con una canción sonando el programa se cerraba por debajo de 588 de ancho. Se prueba con `pruebas/ventana.c`, que la lleva por
+muchos tamaños desde otro programa, **con una canción sonando**: sin ella no se dibuja la barra, que es lo que fallaba.
+
 ## Trampas
 
 - AHI admite dos encargos encadenados, uno sonando y otro esperando. Con más, la cadena se rompe. En MorphOS mezcla cada 20 ms: con
