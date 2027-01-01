@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 R = Path(__file__).resolve().parent.parent
-BIEN, NO_ESTA, FALLA, NO_VALE = 1, 2, 3, 4
+BIEN, NO_ESTA, FALLA, NO_VALE, NIEGA, CALMA = 1, 2, 3, 4, 5, 6
 LLAVE = "abcdefghijklmnopqrstuvwxyz0123456789ABCD"
 
 
@@ -99,17 +99,17 @@ def main():
         certificados(t)
         mal = hechas = 0
 
-        def prueba(que, espera, da, contesta=b"", url="https://localhost:{}/x", tope=1000, dice="", con_ca=True, http=False, reloj=(), llave=None, cuerpo=None, **mas):
+        def prueba(que, espera, da, contesta=b"", url="https://localhost:{}/x", tope=1000, dice="", con_ca=True, http=False, reloj=(), llave=None, cuerpo=None, quien=None, **mas):
             nonlocal mal, hechas
             cert = mas.pop("cert", "bueno")
             s = Servidor(contesta, None if http else t / cert, **mas)
             r = subprocess.run([exe, url.format(s.puerto), str(tope), *(["http"] if http else [])], capture_output=True, timeout=90,
                                env={**os.environ, **dict(reloj), "SSL_CERT_FILE": str(t / "ca.pem") if con_ca else "/nada", "SSL_CERT_DIR": "/nada",
-                                    **({"LLAVE": llave} if llave is not None else {}), **({"CUERPO": cuerpo} if cuerpo is not None else {})})
+                                    **({"LLAVE": llave} if llave is not None else {}), **({"CUERPO": cuerpo} if cuerpo is not None else {}), **({"QUIEN": quien} if quien else {})})
             s.cierra()
             hechas += 1
             motivo = r.stderr.decode("utf-8", "replace")
-            vale = r.returncode == espera if espera else r.returncode in (1, 2, 3, 4)
+            vale = r.returncode == espera if espera else r.returncode in (1, 2, 3, 4, 5, 6)
             if not vale or (da is not None and r.stdout != da) or dice not in motivo or (espera == FALLA and not motivo):
                 mal += 1
                 print(f"MAL  {que}: da {r.returncode}, {r.stdout[:60]!r}, {motivo[-600:]!r}")
@@ -137,8 +137,8 @@ def main():
         prueba("de otra máquina", FALLA, b"", ok, cert="otro", dice="no es localhost")
         prueba("caducado", FALLA, b"", ok, cert="viejo", dice="reloj")
         prueba("de mañana", FALLA, b"", ok, cert="futuro", dice="reloj")
-        prueba("firmado por nadie", FALLA, b"", ok, cert="suelto", dice="No puedo comprobar")
-        prueba("sin autoridades", FALLA, b"", ok, con_ca=False, dice="No puedo comprobar")
+        prueba("firmado por nadie", FALLA, b"", ok, cert="suelto", dice="no sé si es")
+        prueba("sin autoridades", FALLA, b"", ok, con_ca=False, dice="no sé si es")
         s = prueba("no se le pide nada a quien no es", FALLA, b"", ok, cert="otro")
         assert not any(s.pedido), s.pedido
         # Cortadas, o que mienten
@@ -174,6 +174,26 @@ def main():
             assert cab.startswith(b"POST /x HTTP/1.1\r\n") and f"\r\nContent-Length: {len(cuerpo)}".encode() in cab and b"\r\nContent-Type: application/x-www-form-urlencoded\r\n" in cab and llega == cuerpo.encode(), s.pedido
         prueba("la llave ya no vale", NO_VALE, b"", b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 3\r\n\r\nno.", llave=LLAVE, dice="ya no reconoce")
         prueba("no está, con llave", NO_ESTA, b"", b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", llave=LLAVE)
+        # Que no, o que con más calma
+        for que in (400, 403, 410, 422, 451):
+            prueba(f"un {que}", NIEGA, b"", f"HTTP/1.1 {que} X\r\nContent-Length: 3\r\n\r\nno.".encode(), dice="dice que no")
+        prueba("un 500", FALLA, b"", b"HTTP/1.1 500 X\r\nContent-Length: 3\r\n\r\nno.", dice="no puede atender")
+        hoy = b"Date: Fri, 01 Jan 2027 12:30:00 GMT\r\n"
+        for que, cab, segundos in (("sin decir cuánto", b"", 0), ("en segundos", b"Retry-After: 90\r\n", 90), ("con espacios", b"retry-after:  90  \r\n", 90),
+                                   ("una barbaridad", b"Retry-After: " + b"9" * 400 + b"\r\n", 86400), ("negativo", b"Retry-After: -5\r\n", 0), ("vacío", b"Retry-After:\r\n", 0),
+                                   ("con letras", b"Retry-After: manzana\r\n", 0), ("mezclado", b"Retry-After: 90x\r\n", 0),
+                                   ("una fecha", b"Retry-After: Fri, 01 Jan 2027 12:40:05 GMT\r\n" + hoy, 605), ("una fecha, del revés", hoy + b"Retry-After: Fri, 01 Jan 2027 12:40:05 GMT\r\n", 605),
+                                   ("de un mes a otro", b"Date: Sun, 29 Feb 2032 23:59:00 GMT\r\nRetry-After: Mon, 01 Mar 2032 00:01:00 GMT\r\n", 120),
+                                   ("de un año a otro", b"Date: Thu, 31 Dec 2026 23:59:59 GMT\r\nRetry-After: Fri, 01 Jan 2027 00:00:09 GMT\r\n", 10),
+                                   ("una fecha pasada", b"Retry-After: Fri, 01 Jan 2027 12:20:00 GMT\r\n" + hoy, 0), ("una fecha lejana", b"Retry-After: Fri, 01 Jan 2100 12:20:00 GMT\r\n" + hoy, 86400),
+                                   ("una fecha sola", b"Retry-After: Fri, 01 Jan 2027 12:40:00 GMT\r\n", 0), ("una fecha rara", b"Retry-After: Fri, 41 Xxx 2027 12:40:00 GMT\r\n" + hoy, 0)):
+            for n in (429, 503):
+                prueba(f"{n}, {que}", CALMA, b"", b"HTTP/1.1 %d X\r\n" % n + cab + b"Content-Length: 0\r\n\r\n", dice=f"más tarde ({segundos})")
+        prueba("calma, aunque mande de más", CALMA, b"", b"HTTP/1.1 429 X\r\nRetry-After: 90\r\nContent-Length: 5000\r\n\r\n" + b"x" * 5000, dice="(90)")
+        prueba("calma, y se corta", CALMA, b"", b"HTTP/1.1 429 X\r\nRetry-After: 90\r\n", corta=True, dice="(90)")
+        prueba("calma, con una cabecera que no vale", CALMA, b"", b"HTTP/1.1 503 X\r\nContent-Length: z\r\n\r\n", dice="más tarde")
+        s = prueba("con otro nombre", BIEN, b"hola", ok, quien="Chipnotik (MorphOS; +https://chipnotik.freemem.space)")
+        assert b"\r\nUser-Agent: Chipnotik (MorphOS; +https://chipnotik.freemem.space)\r\n" in s.pedido[0], s.pedido
         for que in (301, 302, 303, 307, 308):
             otro = Servidor(ok, t / "bueno")
             for con in ({"llave": LLAVE}, {"cuerpo": "a=b"}, {"llave": LLAVE, "cuerpo": ""}):

@@ -61,6 +61,21 @@ void borra(void *p, size_t n) { volatile uint8_t *b = p; while (n--) *b++ = 0; }
 
 bool descarga_vale(const char *url, bool sin_cifrar) { Direccion d; return lee_direccion(url, sin_cifrar, &d); }
 
+bool descarga_sitio(const char *url, bool sin_cifrar, char *a, size_t cabe) {
+    Direccion d;
+    size_t n = 0, i;
+    uint32_t p;
+    char c[6];
+    *a = 0;
+    if (!lee_direccion(url, sin_cifrar, &d) || strlen(d.maquina) + 7 > cabe) return false;
+    for (i = 0; d.maquina[i]; i++) a[n++] = d.maquina[i] >= 'A' && d.maquina[i] <= 'Z' ? (char)(d.maquina[i] + 32) : d.maquina[i];
+    a[n++] = ':';
+    for (p = d.puerta, i = 0; p; p /= 10) c[i++] = (char)('0' + p % 10);
+    while (i) a[n++] = c[--i];
+    a[n] = 0;
+    return true;
+}
+
 #if defined(__amigaos4__) || defined(__MORPHOS__) || defined(PRUEBA)
 
 #if defined(PRUEBA)
@@ -142,6 +157,7 @@ static uint32_t segundos(void) {
 
 enum { CONECTAR = 15, CALLADO = 25, ENTERA = 900 };      // segundos: para conectar, sin que llegue nada, y en total
 
+// Por qué no se ha podido. Sale en una línea de la ventana: con el nombre de la web dentro, 55 letras como mucho.
 static int falla(Descarga *d, const char *a, const char *b, const char *c) {
     size_t n = 0;
     const char *t[3];
@@ -185,6 +201,7 @@ typedef struct Hilo {
     SSL *c;                                              // o NULL, sin cifrar
     BIO *entra, *sale;                                   // de `c`: lo cifrado que ha llegado y lo que hay que mandar
     bool cortado;                                        // el otro lado ha dejado de mandar
+    int dice;                                            // el número de la respuesta, en cuanto llega
     uint32_t visto, lleva;                               // la hora de la última vez que se miró, y los segundos que lleva
     uint8_t b[4096];                                     // lo que ha llegado, ya descifrado
     int hay, va;
@@ -320,7 +337,7 @@ static bool abre_cifrado(Enlace *e, Descarga *d) {
         struct AmiSSLMasterIFace *IAmiSSLMaster;
         struct AmiSSLIFace *IAmiSSL = NULL;
         struct Library *AmiSSLBase = NULL;
-        static const char falta[] = "Falta AmiSSL 6.1 o posterior, que cifra la conexión. Está en aminet.net";
+        static const char falta[] = "Falta AmiSSL 6.1 o posterior: está en aminet.net";
         if (!(e->maestra = OpenLibrary("amisslmaster.library", AMISSLMASTER_MIN_VERSION))) { falla(d, falta, NULL, NULL); return false; }
         if (!(e->maestra_i = IAmiSSLMaster = (struct AmiSSLMasterIFace *)GetInterface((struct Library *)e->maestra, "main", 1, NULL))
             || OpenAmiSSLTags(AMISSL_CURRENT_VERSION, AmiSSL_UsesOpenSSLStructs, FALSE, AmiSSL_GetAmiSSLBase, (ULONG)&AmiSSLBase, AmiSSL_GetIAmiSSL, (ULONG)&IAmiSSL,
@@ -334,7 +351,7 @@ static bool abre_cifrado(Enlace *e, Descarga *d) {
     }
 #elif defined(__MORPHOS__)
     if (!e->cifra && !(e->cifra = OpenLibrary("openssl4.library", 1))) {
-        falla(d, "Falta openssl4.library, que cifra la conexión. Viene con MorphOS 3.20 y posteriores", NULL, NULL);
+        falla(d, "Falta openssl4.library: viene con MorphOS 3.20", NULL, NULL);
         return false;
     }
     OPENSSL_init_ssl(OPENSSL_INIT_SSL_DEFAULT, NULL);
@@ -353,7 +370,7 @@ static bool abre_cifrado(Enlace *e, Descarga *d) {
         if (RAND_status() != 1 || !(c = SSL_CTX_new(TLS_client_method()))) { falla(d, "No puedo preparar el cifrado de la conexión", NULL, NULL); return false; }
         if (SSL_CTX_set_min_proto_version(c, TLS1_2_VERSION) != 1 || SSL_CTX_set_default_verify_paths(c) != 1) {
             SSL_CTX_free(c);
-            falla(d, "No encuentro los certificados del sistema, así que no puedo saber con quién hablo", NULL, NULL);
+            falla(d, "No encuentro los certificados para comprobar la web", NULL, NULL);
             return false;
         }
         SSL_CTX_set_verify(c, SSL_VERIFY_PEER, NULL);
@@ -394,7 +411,7 @@ static bool conecta(Hilo *h, const Direccion *a) {
     MIDE mal = 0, n = sizeof mal;
     DE_RED(h->e);
     if (!(m = gethostbyname((char *)a->maquina)) || m->h_addrtype != AF_INET || m->h_length != 4 || !m->h_addr_list[0]) {
-        falla(h->d, "No encuentro ", a->maquina, ": ¿hay conexión a internet?");
+        falla(h->d, "¿Hay internet? No encuentro ", a->maquina, NULL);
         return false;
     }
     memset(&s, 0, sizeof s);
@@ -445,9 +462,9 @@ static bool cifra(Hilo *h, const Direccion *a) {
     }
     v = SSL_get_verify_result(h->c);
     if (v == X509_V_ERR_CERT_HAS_EXPIRED || v == X509_V_ERR_CERT_NOT_YET_VALID || v == X509_V_ERR_CRL_HAS_EXPIRED)
-        falla(h->d, "El certificado de ", a->maquina, " no es de estas fechas: ¿va bien el reloj del ordenador?");
-    else if (v == X509_V_ERR_HOSTNAME_MISMATCH) falla(h->d, "Quien contesta no es ", a->maquina, ": no me conecto");
-    else if (v != X509_V_OK) falla(h->d, "No puedo comprobar que sea ", a->maquina, " quien contesta: no me conecto");
+        falla(h->d, "¿Va bien el reloj? El certificado no es de esta fecha", NULL, NULL);
+    else if (v == X509_V_ERR_HOSTNAME_MISMATCH) falla(h->d, "No me conecto: no es ", a->maquina, NULL);
+    else if (v != X509_V_OK) falla(h->d, "No me conecto: no sé si es ", a->maquina, NULL);
     else falla(h->d, a->maquina, " no contesta", NULL);
     return false;
 mal:
@@ -466,7 +483,7 @@ static const char *cifras(char *fin, uint32_t v) {
 
 static bool pide(Hilo *h, const Direccion *a) {
     char b[3200], puerta[12], largo[12];
-    const char *cuerpo = h->d->cuerpo, *llave = h->d->llave, *t[12];
+    const char *cuerpo = h->d->cuerpo, *llave = h->d->llave, *t[14];
     size_t mide = cuerpo ? strlen(cuerpo) : 0;
     int n = 0, i = 0, k, total;
     bool bien;
@@ -475,7 +492,9 @@ static bool pide(Hilo *h, const Direccion *a) {
     t[i++] = " HTTP/1.1\r\nHost: ";
     t[i++] = a->maquina;
     if (a->puerta != (a->cifrada ? 443 : 80)) { t[i++] = ":"; t[i++] = cifras(puerta + sizeof puerta, a->puerta); }
-    t[i++] = "\r\nUser-Agent: Chipnotik\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n";
+    t[i++] = "\r\nUser-Agent: ";
+    t[i++] = h->d->quien ? h->d->quien : "Chipnotik";
+    t[i++] = "\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n";
     if (llave) { t[i++] = "Authorization: Bearer "; t[i++] = llave; t[i++] = "\r\n"; }
     for (total = i, i = 0; i < total; i++) {
         k = (int)strlen(t[i]);
@@ -539,8 +558,29 @@ static bool cuerpo(Hilo *h, size_t n) {
     return true;
 }
 
+#define UN_DIA 86400
+
+// Los segundos desde 1970 de una fecha como "Fri, 01 Jan 2027 12:30:00 GMT", la única forma que se usa hoy. 0 si no es una.
+static uint32_t fecha(const char *v) {
+    static const char meses[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    static const uint8_t donde[] = { 5, 6, 12, 13, 14, 15, 17, 18, 20, 21, 23, 24 };
+    uint32_t c[12], dia, mes, ano, a, i;
+    if (strlen(v) != 29 || v[3] != ',' || v[4] != ' ' || v[7] != ' ' || v[11] != ' ' || v[16] != ' ' || v[19] != ':' || v[22] != ':' || strcmp(v + 25, " GMT")) return 0;
+    for (i = 0; i < 12; i++) { if (v[donde[i]] < '0' || v[donde[i]] > '9') return 0; c[i] = (uint32_t)(v[donde[i]] - '0'); }
+    for (mes = 0; mes < 12 && strncmp(v + 8, meses + mes * 3, 3); mes++) ;
+    dia = c[0] * 10 + c[1];
+    ano = c[2] * 1000 + c[3] * 100 + c[4] * 10 + c[5];
+    if (mes == 12 || dia < 1 || dia > 31 || ano < 1970 || ano > 2100 || c[6] * 10 + c[7] > 23 || c[8] > 5 || c[10] > 6) return 0;
+    // Con el año empezando en marzo, el día que a veces sobra queda al final.
+    a = mes < 2 ? ano - 1 : ano;
+    mes = mes < 2 ? mes + 10 : mes - 2;
+    dia += a * 365 + a / 4 - a / 100 + a / 400 + (mes * 153 + 2) / 5 - 1;
+    return (dia - 719468) * 86400u + (c[6] * 10 + c[7]) * 3600 + (c[8] * 10 + c[9]) * 60 + c[10] * 10 + c[11];
+}
+
 // La respuesta: el número que da, o 0 si no vale. Si es de otro sitio, la dirección queda en `otra`.
 static int respuesta(Hilo *h, char *otra, size_t cabe) {
+    uint32_t dia = 0, vuelve = 0;                        // la fecha de la respuesta, y la de volver si la da así
     char l[4096];
     int quedan = 65536, que, n;
     for (;;) {
@@ -548,9 +588,11 @@ static int respuesta(Hilo *h, char *otra, size_t cabe) {
         int64_t largo = -1, x;
         bool trozos = false;
         *otra = 0;
+        h->d->espera = dia = vuelve = 0;
         if ((n = linea(h, l, sizeof l, &quedan)) < 12 || strncmp(l, "HTTP/1.", 7) || l[8] != ' ') return 0;
         for (que = 0, n = 9; n < 12; n++) { if (l[n] < '0' || l[n] > '9') return 0; que = que * 10 + l[n] - '0'; }
         if (l[12] && l[12] != ' ') return 0;
+        h->dice = que;
         while ((n = linea(h, l, sizeof l, &quedan)) > 0) {
             if ((v = cabecera(l, "content-length:"))) {
                 if (*v < '0' || *v > '9') return 0;
@@ -566,9 +608,17 @@ static int respuesta(Hilo *h, char *otra, size_t cabe) {
             } else if ((v = cabecera(l, "location:"))) {
                 if (strlen(v) >= cabe) return 0;
                 strcpy(otra, v);
+            } else if ((v = cabecera(l, "date:"))) dia = fecha(v);
+            else if ((v = cabecera(l, "retry-after:"))) {
+                vuelve = fecha(v);
+                for (x = 0; *v >= '0' && *v <= '9'; v++) if (x <= UN_DIA) x = x * 10 + *v - '0';
+                while (*v == ' ') v++;
+                h->d->espera = *v ? 0 : x > UN_DIA ? UN_DIA : (uint32_t)x;
             }
         }
         if (n < 0) return 0;
+        // Si da una fecha, se cuenta desde la suya: la de aquí puede estar mal.
+        if (dia && vuelve > dia) h->d->espera = vuelve - dia > UN_DIA ? UN_DIA : vuelve - dia;
         if (que >= 100 && que < 200) continue;           // un aviso: la de verdad viene detrás
         if (que != 200) return que;
         if (trozos) {
@@ -608,6 +658,7 @@ int descarga(Enlace *e, const char *url, Descarga *d) {
     int vez, que = 0, r = 3;
     uint32_t llevaba = 0;
     d->motivo[0] = 0;
+    d->espera = 0;
     if (strlen(url) >= sizeof donde || (d->llave && !llave_vale(d->llave)) || (d->cuerpo && strlen(d->cuerpo) > 16384)) return falla(d, "Esa dirección no vale", NULL, NULL);
     strcpy(donde, url);
     if (!(h = pide_memoria(sizeof *h))) return falla(d, "No queda memoria", NULL, NULL);
@@ -620,10 +671,13 @@ int descarga(Enlace *e, const char *url, Descarga *d) {
         descarga_suelta(d);
         if (conecta(h, &a) && (!a.cifrada || cifra(h, &a))) {
             que = pide(h, &a) ? respuesta(h, otra, sizeof otra) : 0;
+            if (!que && (h->dice == 429 || h->dice == 503)) que = h->dice;   // aunque lo demás no valga, pide calma
             if (que == 200) r = 1;
             else if (que == 404) r = 2;
             else if (que == 401) { r = 4; falla(d, "La cuenta ya no reconoce a este Chipnotik", NULL, NULL); }
-            else if (!que) falla(d, a.maquina, d->n >= d->tope ? " manda más de lo que debe" : " ha contestado algo que no entiendo, o se ha cortado", NULL);
+            else if (que == 429 || que == 503) { r = 6; falla(d, a.maquina, " pide que se vuelva más tarde", NULL); }
+            else if (que >= 400 && que < 500) { r = 5; falla(d, a.maquina, " dice que no", NULL); }
+            else if (!que) falla(d, d->n >= d->tope ? "Manda más de lo que debe: " : "Se ha cortado o no se entiende: ", a.maquina, NULL);
             else falla(d, a.maquina, " ahora no puede atender", NULL);
         } else que = 0;
         cuelga(h);

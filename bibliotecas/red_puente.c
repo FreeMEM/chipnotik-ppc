@@ -1,9 +1,11 @@
 // La red para bibliotecas/red.pacto, en el sitio de la de Chipnotik, que usa libcurl: se pide un fichero, y se pregunta de vez en
 // cuando si ha llegado. Bajan dos procesos aparte, para que nada pare el sonido ni la ventana: uno para la web de Chipnotik y otro
-// para el archivo de la música, al que se le pide despacio. Lo que hacen está en bibliotecas/descarga.c.
+// para el archivo de la música, al que se le pide despacio. Lo que hacen está en bibliotecas/descarga.c. Si el archivo contesta que se
+// le pide demasiado, se le deja en paz un rato: bibliotecas/freno.c.
 //
 // También guarda la llave de la cuenta de la web, si este Chipnotik está conectado a una. Solo se manda a la web de Chipnotik.
 #include "descarga.h"
+#include "freno.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -15,6 +17,8 @@ PactoRed *pacto_red_abre(void);
 void pacto_red_cierra(PactoRed *r);
 int32_t pacto_red_pide(PactoRed *r, const uint8_t *url, int64_t tope);
 int32_t pacto_red_mira(PactoRed *r, int32_t i);
+int64_t pacto_red_descansa(PactoRed *r, const uint8_t *url);
+uint64_t SDL_GetTicks(void);                             // en bibliotecas/sdl_puente.c: no salta aunque cambie la hora
 int64_t pacto_red_largo(PactoRed *r, int32_t i);
 int32_t pacto_red_copia(PactoRed *r, int32_t i, int64_t de, uint8_t *a);
 void pacto_red_suelta(PactoRed *r, int32_t i);
@@ -51,12 +55,20 @@ const char *pacto_red_motivo(void);                      // por qué ha fallado 
 #define SIEMPRE "https://chipnotik.freemem.space"
 #define PAUSA 25                                         // entre fichero y fichero del archivo, en cincuentavos de segundo
 
-enum { LIBRE = -1, EN_MARCHA, LLEGO, NO_ESTA, FALLO, NO_VALE };
+// A los demás se les dice dónde preguntar por este programa. La web de Chipnotik toma por robot a quien lleva una dirección ahí.
+#ifdef __amigaos4__
+#define PARA_OTROS "Chipnotik (AmigaOS 4; +" SIEMPRE ")"
+#else
+#define PARA_OTROS "Chipnotik (MorphOS; +" SIEMPRE ")"
+#endif
+
+enum { LIBRE = -1, EN_MARCHA, LLEGO, NO_ESTA, FALLO, NO_VALE, NIEGA, ESPERA };
 
 typedef struct Peticion {
     char url[2600];
     char llave[LARGO_LLAVE + 1];                         // la suya: puede que el programa ya la haya olvidado
     char *cuerpo;                                        // lo que se manda, o NULL
+    char sitio[LARGO_SITIO];                             // de quién es; vacío si es la web de Chipnotik
     Descarga d;
     int estado, obrero;
     uint32_t turno;                                      // se atienden por orden
@@ -72,7 +84,8 @@ typedef struct Obrero {
 } Obrero;
 
 struct PactoRed {
-    struct SignalSemaphore cerrojo;                      // protege `p`, `turno` y `motivo`
+    struct SignalSemaphore cerrojo;                      // protege `p`, `turno`, `frenos` y `motivo`
+    Frenos frenos;
     Peticion p[A_LA_VEZ];
     Obrero o[OBREROS];
     uint32_t turno;
@@ -120,6 +133,8 @@ static void olvida_pedido(Peticion *p) {
 }
 static void suelta(Peticion *p) { olvida_pedido(p); descarga_suelta(&p->d); p->estado = LIBRE; }
 
+static uint32_t ahora(void) { return (uint32_t)(SDL_GetTicks() / 1000); }
+
 static void atiende(Obrero *o) {
     PactoRed *r = o->r;
     while (!r->acaba) {
@@ -130,6 +145,13 @@ static void atiende(Obrero *o) {
             Peticion *q = &r->p[i];
             if (q->estado == EN_MARCHA && !q->cogida && q->obrero == o->numero && (!p || (int32_t)(q->turno - p->turno) < 0)) p = q;
         }
+        if (p && *p->sitio && freno_falta(&r->frenos, p->sitio, ahora())) {
+            // Lo ha dicho mientras esta esperaba su turno.
+            olvida_pedido(p);
+            p->estado = ESPERA;
+            ReleaseSemaphore(&r->cerrojo);
+            continue;
+        }
         if (p) p->cogida = true;
         ReleaseSemaphore(&r->cerrojo);
         if (!p) { Wait(AVISO | SIGBREAKF_CTRL_C); continue; }
@@ -137,6 +159,10 @@ static void atiende(Obrero *o) {
         ObtainSemaphore(&r->cerrojo);
         p->cogida = false;
         olvida_pedido(p);
+        // Que la web de Chipnotik pida calma es un fallo como otro: el programa ya vuelve luego.
+        if (!*p->sitio) { if (que == ESPERA) que = FALLO; }
+        else if (que == ESPERA) freno_pon(&r->frenos, p->sitio, p->d.espera, ahora(), (uint32_t)SDL_GetTicks());
+        else if (que != FALLO) freno_quita(&r->frenos, p->sitio, ahora());
         if (p->sobra) suelta(p);
         else {
             p->estado = que;
@@ -217,9 +243,13 @@ static int32_t empieza(PactoRed *r, const char *u, int64_t tope, const char *lla
     int32_t i, da = -1;
     size_t n = strlen(c);
     bool suya = !strncmp(u, c, n) && u[n] == '/', prueba = suya && de_pruebas(c);
-    char *copia = NULL;
+    char *copia = NULL, sitio[LARGO_SITIO] = "";
+#ifdef PRUEBA_FRENO
+    prueba = de_pruebas(u);                              // (solo en pruebas/freno.c: el sitio de otro también es de mentira)
+#endif
     if (strlen(u) >= sizeof r->p[0].url || !descarga_vale(u, prueba) || tope < 1 || tope > 0x7FFFFFFF) return -1;
     if ((llave || cuerpo) && !suya) return -1;
+    if (!suya && !descarga_sitio(u, prueba, sitio, sizeof sitio)) return -1;
     if (cuerpo) {
         if (!(copia = AllocVec(strlen(cuerpo) + 1, MEMF_PUBLIC))) return -1;
         strcpy(copia, cuerpo);
@@ -236,7 +266,9 @@ static int32_t empieza(PactoRed *r, const char *u, int64_t tope, const char *lla
         p->d.cuerpo = p->cuerpo = copia;
         p->obrero = suya ? 0 : 1;
         p->turno = r->turno++;
-        p->estado = EN_MARCHA;
+        strcpy(p->sitio, sitio);
+        if (!suya) p->d.quien = PARA_OTROS;
+        p->estado = *sitio && freno_falta(&r->frenos, sitio, ahora()) ? ESPERA : EN_MARCHA;
         da = i;
     }
     ReleaseSemaphore(&r->cerrojo);
@@ -327,7 +359,18 @@ void pacto_red_suelta(PactoRed *r, int32_t i) {
     ReleaseSemaphore(&r->cerrojo);
 }
 
-// Cómo va una: 0 en marcha, 1 ha llegado, 2 allí no está, 3 no se ha podido, 4 la llave ya no vale.
+// Cuántos segundos le quedan de descanso al sitio de esta dirección; 0, ninguno.
+int64_t pacto_red_descansa(PactoRed *r, const uint8_t *url) {
+    char s[LARGO_SITIO];
+    uint32_t n;
+    if (!descarga_sitio((const char *)url, true, s, sizeof s)) return 0;
+    ObtainSemaphore(&r->cerrojo);
+    n = freno_falta(&r->frenos, s, ahora());
+    ReleaseSemaphore(&r->cerrojo);
+    return n;
+}
+
+// Cómo va una: 0 en marcha, 1 ha llegado, 2 allí no está, 3 no se ha podido, 4 la llave ya no vale, 5 dice que no, 6 ese sitio descansa.
 int32_t pacto_red_mira(PactoRed *r, int32_t i) {
     int32_t e;
     if (i < 0 || i >= A_LA_VEZ) return FALLO;
