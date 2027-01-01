@@ -114,7 +114,7 @@ static void pega_latin(const char *t) {
 }
 
 // Una línea por unidad: qué es, su clave, el letrero que la encabeza, su valor, si está puesta y lo que dice. `nombre` es el de su modo,
-// o "" si no se sabe.
+// o "" si no se sabe. Sin preferencias de AHI todas van con el modo que elija AHI, y no hay nada que decir de ninguna.
 static void pon_unidad(int u, bool puesta, bool hay, const char *nombre) {
     char n[2] = { (char)('0' + u), 0 };
     pega("una-de\tsalida\tSalida de sonido (AHI)\t"); pega(n);
@@ -193,7 +193,7 @@ int pacto_sistema_unidad(void) { int u = es_unidad(lee("salida")); return u < 0 
 
 const uint8_t *pacto_sistema_opciones(void) {
     static uint8_t b[8192];
-    bool hay[UNIDADES];
+    bool hay[UNIDADES], alguna = false;
     uint32_t modo[UNIDADES] = { 0 };
     char nombre[UNIDADES][80];
     struct MsgPort *p = CreateMsgPort();
@@ -224,7 +224,8 @@ const uint8_t *pacto_sistema_opciones(void) {
     if (p) DeleteMsgPort(p);
     lleva = 0;
     texto[0] = 0;
-    for (u = 0; u < UNIDADES; u++) pon_unidad(u, u == pacto_sdl_unidad(), hay[u], nombre[u]);
+    for (u = 0; u < UNIDADES; u++) alguna = alguna || hay[u];
+    for (u = 0; u < UNIDADES; u++) pon_unidad(u, u == pacto_sdl_unidad(), hay[u] || !alguna, nombre[u]);
     return (const uint8_t *)texto;
 }
 

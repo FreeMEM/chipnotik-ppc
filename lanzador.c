@@ -304,6 +304,13 @@ int main(int argc, char **argv) {
             // Si no, es que no ha podido empezar en ese cajón. Por qué, es lo último que dijo.
             if (!lee_linea(sale, "main termin\xC3\xB3 con error: ", otra, sizeof otra) && !lee_linea(sale, "", otra, sizeof otra)) strcpy(otra, "no ha dicho por qu\xC3\xA9");
             de_utf8(otra);
+            if (strstr(otra, "AHI")) {
+                // El sonido tampoco tiene que ver con el cajón.
+                snprintf(queja, sizeof queja, "Chipnotik no puede empezar: %s", otra);
+                *antes = 0;
+                if (pregunta(queja, "Probar otra vez|Salir")) continue;
+                break;
+            }
             snprintf(queja, sizeof queja, "Chipnotik ha fallado en este caj\xF3n:\n%s\n\nTiene que poder escribirse en \xE9l.\nEl error: %s", carpeta, otra);
             if (*antes) {
                 // En la que se acaba de elegir no se abre: se vuelve a la de antes.

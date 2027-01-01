@@ -671,16 +671,8 @@ struct SDL_AudioStream {
 
 typedef struct Encargo { struct AHIRequest *pide; int16_t *lleva; uint32_t n; } Encargo;
 
-static void encarga(SDL_AudioStream *a, Encargo *e, Encargo *antes) {
-    uint32_t n = a->escrito - a->tomado, i;
+static void pon_encargo(SDL_AudioStream *a, Encargo *e, uint32_t n, Encargo *antes) {
     struct AHIRequest *q = e->pide;
-    if (n > (uint32_t)(TROZO * a->canales)) n = TROZO * a->canales;
-    for (i = 0; i < n; i++) {
-        float x = a->cola[(a->tomado + i) & (CABEN - 1)] * a->gana;
-        e->lleva[i] = x > 32767.0f ? 32767 : x < -32768.0f ? -32768 : (int16_t)x;
-    }
-    a->tomado += n;
-    e->n = n;
     q->ahir_Std.io_Message.mn_Node.ln_Pri = 0;
     q->ahir_Std.io_Command = CMD_WRITE;
     q->ahir_Std.io_Data = e->lleva;
@@ -692,7 +684,31 @@ static void encarga(SDL_AudioStream *a, Encargo *e, Encargo *antes) {
     q->ahir_Position = 0x8000;
     q->ahir_Link = antes ? antes->pide : NULL;
     SendIO((struct IORequest *)q);
+}
+
+static void encarga(SDL_AudioStream *a, Encargo *e, Encargo *antes) {
+    uint32_t n = a->escrito - a->tomado, i;
+    if (n > (uint32_t)(TROZO * a->canales)) n = TROZO * a->canales;
+    for (i = 0; i < n; i++) {
+        float x = a->cola[(a->tomado + i) & (CABEN - 1)] * a->gana;
+        e->lleva[i] = x > 32767.0f ? 32767 : x < -32768.0f ? -32768 : (int16_t)x;
+    }
+    a->tomado += n;
+    e->n = n;
+    pon_encargo(a, e, n, antes);
     if (!antes) { a->desde = micros(); a->suena = n; }
+}
+
+// ¿Suena? Una unidad con un modo que no está, o sin sus auriculares, se deja abrir y falla luego, al mandarle algo. Se le manda un
+// poco de silencio, y se le da un segundo.
+static bool suena_unidad(SDL_AudioStream *a, Encargo *e) {
+    struct AHIRequest *q = e->pide;
+    uint32_t i;
+    for (i = 0; i < 512; i++) e->lleva[i] = 0;
+    pon_encargo(a, e, 512, NULL);
+    for (i = 0; i < 50 && !CheckIO((struct IORequest *)q); i++) Delay(1);
+    if (i == 50) AbortIO((struct IORequest *)q);
+    return !WaitIO((struct IORequest *)q);
 }
 
 // Abre AHI con esa unidad para los dos encargos.
@@ -705,13 +721,21 @@ static bool abre_unidad(Encargo *e, int unidad) {
     return true;
 }
 
+// Lo mismo, pero solo si suena.
+static bool abre_y_suena(SDL_AudioStream *a, Encargo *e, int unidad) {
+    if (!abre_unidad(e, unidad)) return false;
+    if (suena_unidad(a, e)) return true;
+    CloseDevice((struct IORequest *)e[0].pide);
+    return false;
+}
+
 // Se pasa a la unidad `pedida`, sin nada encargado. Primero se cierra la que hay: las dos pueden ser de la misma tarjeta. Si la otra no
 // se abre, vuelve a esta o, si tampoco, a la de siempre. Sin ninguna no suena, pero se puede elegir otra.
 static void cambia_unidad(SDL_AudioStream *a, Encargo *e) {
     int antes = a->unidad;
     if (a->abierto && a->pedida == antes) return;
     if (a->abierto) CloseDevice((struct IORequest *)e[0].pide);
-    a->abierto = abre_unidad(e, a->unidad = a->pedida) || abre_unidad(e, a->unidad = antes) || abre_unidad(e, a->unidad = AHI_DEFAULT_UNIT);
+    a->abierto = abre_y_suena(a, e, a->unidad = a->pedida) || abre_unidad(e, a->unidad = antes) || abre_unidad(e, a->unidad = AHI_DEFAULT_UNIT);
 }
 
 static void alimenta(SDL_AudioStream *a) {
@@ -724,8 +748,10 @@ static void alimenta(SDL_AudioStream *a) {
         e[i].lleva = AllocVec(TROZO * 2 * sizeof(int16_t), MEMF_PUBLIC);
     }
     if (p && e[0].pide && e[1].pide && e[0].lleva && e[1].lleva) {
-        // La elegida la última vez y, si no se abre, la de siempre.
-        abierto = abre_unidad(e, a->unidad = a->pedida) || abre_unidad(e, a->unidad = AHI_DEFAULT_UNIT);
+        // La elegida la última vez y, si no suena, la de siempre. A esa no se le pide que suene ya: puede tenerla otro programa. Si ni
+        // se abre, la primera que suene de las demás: sin sonido el programa no arranca, y no se podría elegir otra.
+        abierto = (a->pedida != AHI_DEFAULT_UNIT && abre_y_suena(a, e, a->unidad = a->pedida)) || abre_unidad(e, a->unidad = AHI_DEFAULT_UNIT);
+        for (i = 1; i < 4 && !abierto; i++) abierto = abre_y_suena(a, e, a->unidad = i);
     }
     // Si no se abre, contesta al acabar: dos avisos seguidos podrían llegar como uno.
     a->abierto = abierto;
