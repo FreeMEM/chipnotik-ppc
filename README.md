@@ -17,17 +17,21 @@ wherever you like and open its icon. To remove it, delete it.
 | Needs | 4.1 Final Edition | 3.20 or later |
 | For music from the web | [AmiSSL](https://aminet.net/package/util/libs/AmiSSL-v6-OS4) 6.1 or later | nothing else |
 
-**It has only been tried on an emulator.** Nobody has tried it on real hardware yet: we do not know if it is fast enough, and on emulated
-MorphOS the sound breaks up, apparently because of the emulator ([details](docs/VENTANA_Y_SONIDO.md), in Spanish). If you try it, tell us
-how it goes in [Issues](https://github.com/FreeMEM/chipnotik-ppc/issues).
+**We only try it on an emulator.** What we know of real hardware is that 0.3 runs on a Sam460 with AmigaOS 4, and that Dreamcast music, among the most
+demanding, is too much for it. On emulated MorphOS the sound breaks up, apparently because of the emulator
+([details](docs/VENTANA_Y_SONIDO.md), in Spanish). If you try it, tell us how it goes in
+[Issues](https://github.com/FreeMEM/chipnotik-ppc/issues).
 
 The window is in Spanish for now.
 
 ## What it does
 
-- Plays the same formats as Chipnotik 0.3.1, and shows their waves and patterns. MIDI files make no sound.
+- Plays the same formats as Chipnotik 0.4.0, and shows their waves and patterns. MIDI files make no sound.
 - Brings the music of [chipnotik.freemem.space](https://chipnotik.freemem.space): search, press and it plays. The connection is encrypted
   and it checks who it is talking to ([how](docs/WEB.md), in Spanish).
+- Keeps your favourites and your lists, with songs from the web and from your disk. With an account you have them on the web and on your
+  other computers too. It is optional.
+- Lets you choose the AHI unit the sound goes through.
 - Takes orders through ARexx, so that a browser such as [Tachyon](https://github.com/FreeMEM/tachyon) can hand it a song
   ([commands](docs/AREXX.md), in Spanish).
 

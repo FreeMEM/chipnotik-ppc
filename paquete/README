@@ -6,8 +6,9 @@ AY, NSF, SPC, VGM and many more. It is the same Chipnotik as on Linux,
 brought to PowerPC. The program itself speaks Spanish only, for now.
 
 THIS VERSION HAS ONLY BEEN TESTED IN AN EMULATOR (@PROBADO@).
-Nobody has tried it on a real machine yet. If you do, please tell how it
-went at https://github.com/FreeMEM/chipnotik-ppc/issues
+The previous one is known to run on a Sam460 with AmigaOS 4, but Dreamcast
+music, among the most demanding, is too much for it. If you try it, please
+tell how it went at https://github.com/FreeMEM/chipnotik-ppc/issues
 
 You need
 --------
@@ -16,7 +17,8 @@ You need
 - AHI for sound, with unit 0 set up. You can choose another one in the
   preferences of the program.
 - A 24 or 32-bit screen.
-- For the music on the web: an internet connection and @CIFRADO@.
+- For the music on the web: an internet connection and
+  @CIFRADO@.
 
 Installing
 ----------
@@ -38,23 +40,35 @@ right jump ten seconds. F11 fills the screen.
 With Shift, left and right change the song inside the file. With Control,
 left and right change the file, and up and down, the volume.
 
-  Control+E  music on the web, and back
+  Control+E  switches between "Buscar" (the web) and "Tu biblioteca" (yours)
   Control+O  choose another drawer
-  Control+F  favourite
+  Control+F  adds it to your favourites, and Control+L to a list
   Control+K  shows the queue; Control+N adds the selected song to it
   Control+S  shuffle         Control+R  repeat
-  Control+Q  quits
+  Control+,  preferences     Control+Q  quits
 
 Music on the web
 ----------------
 
 The list is the one at https://chipnotik.freemem.space and the songs come
-from Modland. What you listen to is kept in the drawer "de la web", inside
-your music drawer. The connection is encrypted and the other side is
-verified: if your computer's clock is wrong it will not connect, and says so.
+from Modland. The list shows up by itself: you only need to type to search.
+What you listen to is kept in the drawer "de la web", inside your music
+drawer. The connection is encrypted and the other side is verified: if your
+computer's clock is wrong it will not connect, and says so.
 
 After half a minute listening to a song from the web, the web is told which
-song it is, but not who you are. Nothing is told about your own files.
+song it is, but not who you are. You can turn that off in the preferences.
+Nothing is told about your own files.
+
+Your lists and your account
+---------------------------
+
+"Tu biblioteca" has your favourites and your lists, with songs from the web
+and from your drawer. All of it works without an account. If you make one on
+the web and connect it, you will also have them there and on your other
+computers. It is done in the browser: the program never asks for your
+password, and keeps a key in ENVARC:Chipnotik. You can take that key away
+from the web whenever you want.
 
 From the Shell and from other programs
 --------------------------------------
