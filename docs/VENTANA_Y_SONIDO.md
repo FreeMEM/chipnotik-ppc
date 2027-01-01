@@ -62,7 +62,7 @@ cada cosa puede costar aquí tanto como tocar. Por eso, en `chipnotik.pacto`:
 | KSS | 68 | | X68000 (`.mdx`) | 260 a 430 |
 | Game Boy, Nintendo DS | 83 | | Un `.vgm` con síntesis FM | 520 |
 | PC Engine, Atari ST (`.sndh`) | 100 | | PlayStation 2 | 607 |
-| WonderSwan | 144 | | **SID** | **780 a 845** |
+| WonderSwan | 144 | | **SID** (desde 32d69b9, 160) | **780 a 845** |
 | AY | 169 | | Nintendo 64 | 880 |
 | Super Nintendo | 290 a 370 | | Saturn | 1120 |
 | Game Boy Advance | 327 | | Dreamcast | 1330 |
@@ -71,22 +71,26 @@ Una Sam460 va a unos 1150 millones de ciclos por segundo. Si hiciera una instruc
 llevaría tres cuartas partes. Es una cuenta, no una medida hecha allí. Mientras Chipnotik mide el volumen y busca la duración, además, toca la
 canción otra vez.
 
-**Los SID se cortan en los dos emuladores porque cuestan mucho, no por las cuentas con decimales**, como decía antes este documento: solo son
-el 7 %. En AmigaOS 4 emulado, `1942.sid` está callado unos 500 ms de cada segundo, y 580 en la 0.3.1. En una máquina de verdad puede
-pasar también. Cuatro de cada diez instrucciones se van en `tarda` y `mueve_env`, de `maquinas/sid.pacto`, que es de Chipnotik: `tarda` rehace
-una tabla de 16 números en cada ciclo de cada voz. Un módulo, un AY, un YM o un SAP suenan sin cortes.
+**Los SID se cortaban en los dos emuladores porque costaban mucho**, no por las cuentas con decimales, como decía antes este documento: solo
+son el 7 %. Cuatro de cada diez instrucciones se iban en mirar en cada ciclo si tocaba mover el volumen de cada voz. Desde el 32d69b9 de
+Chipnotik eso se calcula de antemano, y `1942.sid` pasa de 843 millones a 160. En AmigaOS 4 emulado callaba unos 500 ms de cada segundo, y
+ahora casi nada: 285 ms en el peor segundo de dieciocho. Un módulo, un AY, un YM o un SAP suenan sin cortes.
 
-**Cuánto cuesta la ventana.** Con un `.s3m`, más que la música. En AmigaOS 4 emulado, en 5 segundos (01/01/2027):
+**Cuánto cuesta la ventana.** Con un `.s3m`, en la 0.4.1, más que la música. En AmigaOS 4 emulado, en 5 segundos (01/01/2027):
 
 | | Tocar | Pintar | Mandarlo a la pantalla | Cuadros | Sin hacer nada |
 |---|---|---|---|---|---|
-| 0.4.1 | 1,0 s | 1,9 s | 0,4 s | 83 | 1,7 s |
-| Después | 1,2 s | 1,0 s | 0,1 s | 49 | 2,6 s |
+| 0.4.1 | 1,0 a 1,3 s | 1,8 s | 0,4 s | 83 | 1,6 a 1,7 s |
+| Mandando solo lo que cambia | 1,2 a 1,6 s | 1,0 s | 0,1 s | 41 a 49 | 2,3 a 2,6 s |
+| Y pintando solo lo que se mueve | 1,2 a 1,7 s | 0,4 a 0,5 s | 0,1 s | 124 a 132 | 2,8 a 3,2 s |
 
+- Chipnotik (`retro.repinta`, desde eb1a425) rehace solo las ondas, los patrones y la barra, y dice qué trozos son: un cuadro pasa de unos
+  21 ms a 4. El dibujo entero se rehace si pasa algo, y una vez por segundo.
+- Esos trozos llegan al puente con `amiga.trozos`, y de ellos solo va a la pantalla lo que ha cambiado (`manda_cambios`, en
+  `bibliotecas/sdl_puente.c`). En una máquina de verdad, escribir en la tarjeta gráfica puede ser lo más lento, y ahí tendría que notarse
+  más; no se ha podido comprobar.
 - Mientras se mide el volumen y se busca lo que dura, ya no se pinta más deprisa, porque eso no se ve.
-- A la pantalla solo va lo que ha cambiado desde el cuadro anterior (`manda_cambios`, en `bibliotecas/sdl_puente.c`). En una máquina de
-  verdad, escribir en la tarjeta gráfica puede ser lo más lento, y ahí tendría que notarse más; no se ha podido comprobar.
-- Queda lo de pintar, que es de Chipnotik: unos 21 ms por cuadro aquí, y se rehace entero cada vez.
+- Con el ordenador que emula muy cargado, estas cuentas salen hasta veinte veces peor: hay que repetirlas.
 
 La 0.3 pintaba 30 veces por segundo costara lo que costara: si un cuadro tarda 33 ms, el procesador no descansa nunca.
 

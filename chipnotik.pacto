@@ -74,6 +74,9 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
     let mut quieto = false;
     let mut se_veia = false;
     let mut cambia = true;
+    // Lo que ya está pintado, y si ha pasado algo y no solo que la canción avanza.
+    let mut p = retro.sin_pintar();
+    let mut todo = true;
     let mut pintado: U64 = 0;
     let mut tocada: U64 = 0;
     // Lo que cuesta pintar, en milisegundos, y cuándo se quedó el sonido sin nada en la cola. Cada vez que pasa, la ventana cede el doble,
@@ -85,13 +88,14 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
     while not a.acaba {
         // Sin nada que mover en la ventana, se espera a que pase algo.
         let visible = sdl.se_ve(ref v);
-        if not quieto or visible and not se_veia { cambia = true; }
+        if not quieto { cambia = true; }
+        if visible and not se_veia { cambia = true; todo = true; }
         se_veia = visible;
         let mide = sdl.tamano(ref v);
         if mide[0] > 0 and mide[1] > 0 {
             let an = retro.ancho_minimo(mide[0]);
             let al = retro.alto_minimo(mide[1]);
-            if an != l.an or al != l.al { l = lienzo.nuevo(an, al); cambia = true; }
+            if an != l.an or al != l.al { l = lienzo.nuevo(an, al); cambia = true; todo = true; }
         }
         // Medir el volumen y buscar lo que dura no se ve: mientras tanto no hace falta pintar más.
         let prepara = a.faltan.len() + a.llegan.len() > 0;
@@ -105,13 +109,13 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
         let mut hay = true;
         while hay {
             match sdl.evento(ref v, espera) {
-                Some(e) => { retro.atiende(mut a, e, mut t, ref leer, ref escribir, ref s, ref db, ref v, l.an, l.al); cambia = true; tocada = sdl.ahora(); },
+                Some(e) => { retro.atiende(mut a, e, mut t, ref leer, ref escribir, ref s, ref db, ref v, l.an, l.al); cambia = true; todo = true; tocada = sdl.ahora(); },
                 None => { hay = false; },
             }
             espera = 0;
         }
         for i in 0..mandos.len() {
-            while not a.acaba and arexx.atiende(mut mandos[i], mut a, mut t, ref leer, ref escribir, ref s, ref db, ref v, l.an, l.al) { cambia = true; tocada = sdl.ahora(); }
+            while not a.acaba and arexx.atiende(mut mandos[i], mut a, mut t, ref leer, ref escribir, ref s, ref db, ref v, l.an, l.al) { cambia = true; todo = true; tocada = sdl.ahora(); }
         }
         let ahora = la_que_suena(ref a);
         if ahora != suena { suena = ahora; cede = 4; }
@@ -120,7 +124,7 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
         }
         alimenta(mut a, ref leer, ref s, ref db);
         retro.mira(mut a, ref leer, ref s, ref db);
-        if retro.mira_web(mut a, ref leer, ref escribir, ref s, ref db) { cambia = true; }
+        if retro.mira_web(mut a, ref leer, ref escribir, ref s, ref db) { cambia = true; todo = true; }
         let que = amiga.motivo_red();
         if que != "" { motivo = que; }
         if a.aviso != "" { a.aviso = aviso_de_aqui(ref a.aviso, ref motivo); }
@@ -131,8 +135,9 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
             pintado = sdl.ahora();
             cambia = false;
             retro.acomoda(mut a, mut t, l.al);
-            retro.pinta(mut l, mut t, ref a, sdl.pendientes(ref s));
-            let _e = sdl.ensenar(ref v, ref l.px, l.an, l.al);
+            retro.repinta(mut l, mut t, ref a, sdl.pendientes(ref s), mut p, todo, pintado);
+            todo = false;
+            if p.trozos.len() > 0 { amiga.trozos(ref p.trozos); let _e = sdl.ensenar(ref v, ref l.px, l.an, l.al); }
             cuesta = (cuesta + sdl.ahora() - pintado) / 2;
         }
         quieto = not retro.web_ocupada(ref a) and a.faltan.len() == 0 and a.llegan.len() == 0 and not (a.en_marcha and a.sonando.len() > 0);

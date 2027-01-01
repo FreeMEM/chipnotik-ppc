@@ -32,6 +32,7 @@ int32_t pacto_sdl_guarda_soltado(PactoVentana *v, const uint8_t *carpeta, const 
 const char *pacto_sdl_senala(const uint8_t *ruta);
 void pacto_sdl_asoma(void);
 void pacto_sdl_minimo(int32_t an, int32_t al);           // lo que menos mide la ventana por dentro; antes de abrirla
+void pacto_sdl_trozo(int32_t x, int32_t y, int32_t an, int32_t al);     // solo ha cambiado eso, y lo que digan otras llamadas; antes de enseñar
 SDL_AudioStream *pacto_sdl_sonido(int32_t frecuencia, int32_t canales);
 void pacto_sdl_calla(SDL_AudioStream *a);
 bool pacto_sdl_pon(SDL_AudioStream *a, const int16_t *m, uint64_t n);
@@ -361,16 +362,26 @@ static void manda(PactoVentana *v, const uint32_t *px, int32_t an, int32_t x, in
 #endif
 }
 
-// Lo que ha cambiado desde la vez anterior, por franjas. En una máquina de verdad, escribir en la tarjeta gráfica es lo más lento de todo.
-static void manda_cambios(PactoVentana *v, const uint32_t *px, int32_t an, int32_t ancho, int32_t alto) {
+// Dónde hay que buscar cambios. Sin ninguno, en todo el dibujo.
+enum { TROZOS = 64 };
+static int32_t trozos[TROZOS][4], hay_trozos;
+
+void pacto_sdl_trozo(int32_t x, int32_t y, int32_t an, int32_t al) {
+    if (hay_trozos < TROZOS) { int32_t *t = trozos[hay_trozos]; t[0] = x; t[1] = y; t[2] = an; t[3] = al; }
+    if (hay_trozos <= TROZOS) hay_trozos++;              // uno más de los que caben: entonces, en todo
+}
+
+// Lo que ha cambiado en ese rectángulo desde la vez anterior, por franjas. En una máquina de verdad, escribir en la tarjeta gráfica es lo
+// más lento de todo.
+static void manda_cambios(PactoVentana *v, const uint32_t *px, int32_t an, int32_t izq, int32_t arriba, int32_t ancho, int32_t alto) {
     enum { HUECO = 8 };                                  // filas iguales que no parten una franja: cada llamada también cuesta
     int32_t y, de = -1, hasta = 0, x0 = 0, x1 = 0;
-    for (y = 0; y < alto; y++) {
-        const uint32_t *n = px + (size_t)y * an;
-        uint32_t *o = v->antes + (size_t)y * an;
+    for (y = arriba; y < arriba + alto; y++) {
+        const uint32_t *n = px + (size_t)y * an + izq;
+        uint32_t *o = v->antes + (size_t)y * an + izq;
         int32_t i = 0, d = ancho;
         if (!memcmp(n, o, (size_t)ancho * 4)) {
-            if (de >= 0 && y - hasta >= HUECO) { manda(v, px, an, x0, de, x1 - x0, hasta - de); de = -1; }
+            if (de >= 0 && y - hasta >= HUECO) { manda(v, px, an, izq + x0, de, x1 - x0, hasta - de); de = -1; }
             continue;
         }
         while (n[i] == o[i]) i++;
@@ -381,11 +392,12 @@ static void manda_cambios(PactoVentana *v, const uint32_t *px, int32_t an, int32
         if (d > x1) x1 = d;
         hasta = y + 1;
     }
-    if (de >= 0) manda(v, px, an, x0, de, x1 - x0, hasta - de);
+    if (de >= 0) manda(v, px, an, izq + x0, de, x1 - x0, hasta - de);
 }
 
 bool pacto_sdl_ensena(PactoVentana *v, const uint32_t *px, uint64_t n, int32_t an, int32_t al) {
-    int32_t t[2], *l = v->lleva;
+    int32_t t[2], *l = v->lleva, i, hay = hay_trozos;
+    hay_trozos = 0;
     if (!v->w || an <= 0 || al <= 0 || an > 16000 || n < (uint64_t)an * (uint64_t)al) return false;
     // La ventana puede haber cambiado de tamaño entre medias.
     pacto_sdl_tamano(v, t);
@@ -395,7 +407,15 @@ bool pacto_sdl_ensena(PactoVentana *v, const uint32_t *px, uint64_t n, int32_t a
     if (an != l[0] || al != l[1]) { free(v->antes); v->antes = malloc((size_t)an * al * 4); v->todo = true; }
     if (t[0] != l[2] || t[1] != l[3]) v->todo = true;
     l[0] = an; l[1] = al; l[2] = t[0]; l[3] = t[1];
-    if (v->antes && !v->todo) { manda_cambios(v, px, an, t[0], t[1]); return true; }
+    if (v->antes && !v->todo) {
+        if (!hay || hay > TROZOS) manda_cambios(v, px, an, 0, 0, t[0], t[1]);
+        else for (i = 0; i < hay; i++) {
+            // (recortados a lo que se ve)
+            int32_t *r = trozos[i], x0 = r[0] > 0 ? r[0] : 0, y0 = r[1] > 0 ? r[1] : 0, x1 = menor(r[0] + r[2], t[0]), y1 = menor(r[1] + r[3], t[1]);
+            if (x0 < x1 && y0 < y1) manda_cambios(v, px, an, x0, y0, x1 - x0, y1 - y0);
+        }
+        return true;
+    }
     manda(v, px, an, 0, 0, t[0], t[1]);
     if (v->antes) memcpy(v->antes, px, (size_t)an * al * 4);
     v->todo = false;

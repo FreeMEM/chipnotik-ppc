@@ -13,6 +13,7 @@ extern "C" lib "amiga" {
     fn pacto_sdl_senala(ruta: ref Text) -> CPtr[U8] effects { alloc };
     fn pacto_sdl_asoma();
     fn pacto_sdl_minimo(an: I32, al: I32);
+    fn pacto_sdl_trozo(x: I32, y: I32, an: I32, al: I32);
 }
 
 /// El puerto, a la vista de los demás programas. Se cierra solo.
@@ -95,6 +96,11 @@ pub fn senala(ruta: ref Text) -> Text effects { extern, alloc } {
 
 /// Lo menos que puede medir la ventana por dentro. Se dice antes de abrirla.
 pub fn minimo(an: I32, al: I32) effects { extern } { unsafe "solo guarda dos números" { pacto_sdl_minimo(an, al) } }
+
+/// Qué partes del dibujo han cambiado, de cuatro en cuatro: x, y, ancho y alto. Se dice antes de `sdl.ensenar`, que mira solo ahí.
+pub fn trozos(t: ref List[I32]) effects { extern } {
+    for i in 0..t.len() / 4 { unsafe "los guarda, y los recorta a la ventana" { pacto_sdl_trozo(t[i * 4], t[i * 4 + 1], t[i * 4 + 2], t[i * 4 + 3]) } }
+}
 
 /// Pone la ventana delante de todo.
 pub fn asoma() effects { extern } { unsafe "si no hay ventana no hace nada" { pacto_sdl_asoma() } }

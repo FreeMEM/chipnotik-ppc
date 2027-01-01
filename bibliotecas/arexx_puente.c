@@ -15,9 +15,10 @@ int32_t pacto_puerto_pide(PactoPuerto *p);
 const char *pacto_puerto_que(PactoPuerto *p);
 void pacto_puerto_contesta(PactoPuerto *p, int32_t rc, const uint8_t *texto);
 const char *pacto_red_motivo(void);                      // en bibliotecas/red_puente.c
-const char *pacto_sdl_senala(const uint8_t *ruta);        // y estas tres, en bibliotecas/sdl_puente.c
+const char *pacto_sdl_senala(const uint8_t *ruta);        // y estas cuatro, en bibliotecas/sdl_puente.c
 void pacto_sdl_asoma(void);
 void pacto_sdl_minimo(int32_t an, int32_t al);
+void pacto_sdl_trozo(int32_t x, int32_t y, int32_t an, int32_t al);
 
 #if defined(__amigaos4__) || defined(__MORPHOS__)
 
