@@ -44,6 +44,21 @@ En máquinas emuladas (QEMU, `pegasos2`), manejadas con `pruebas/vivo.py`. **No 
 gráfica ni red puestas; AmigaOS 4, en la misma placa, casi ninguna. Al programa le queda tan poco procesador que no calcula la
 canción a tiempo. Por eso aquí no se puede saber si en un MorphOS de verdad suena bien.
 
+**El sonido, antes que nada.** Mientras suena una canción, el programa pinta la ventana, mide lo fuerte que suena y busca cuánto dura, y
+cada cosa puede costar aquí tanto como tocar. Por eso, en `chipnotik.pacto`:
+
+- Lo de medir y buscar se aparta si la cola del sonido va corta, y sigue cuando hay de sobra (`alimenta`).
+- Pintar no se lleva más de la cuarta parte del tiempo, y cada vez que el sonido se queda corto, la mitad que antes, hasta que suena otra
+  canción (`cada_cuanto`).
+
+**Los SID se cortan en los dos emuladores.** QEMU hace a mano las cuentas con decimales de PowerPC, y el SID las usa mucho: cuesta 67 veces
+más que en el ordenador que lo emula, y lo que solo lleva enteros, 7. En AmigaOS 4 emulado, `1942.sid` está callado unos 500 ms de cada
+segundo, y 580 en la 0.3.1. Una máquina de verdad hace esas cuentas con su procesador, así que esto no dice cómo irá allí. Un módulo, un AY,
+un YM o un SAP suenan sin cortes.
+
+Para medirlo: se graba con `graba:` de `pruebas/vivo.py`. En MorphOS no sirve: la misma prueba da entre 40 y 300 ms callados por segundo,
+según lo cargado que esté el ordenador.
+
 ## Trampas
 
 - AHI admite dos encargos encadenados, uno sonando y otro esperando. Con más, la cadena se rompe. En MorphOS mezcla cada 20 ms: con

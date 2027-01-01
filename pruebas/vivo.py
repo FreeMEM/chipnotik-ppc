@@ -4,16 +4,18 @@
     pruebas/vivo.py aos4|mos fichero,fichero... paso paso...
 
 Los ficheros van en un CD, "CORTO:". Los pasos, en orden:
-    orden:TEXTO        lanza esa orden y espera; enseña lo que diga. Con larga:TEXTO, espera hasta un minuto en vez de 12 segundos
+    orden:TEXTO        lanza esa orden y espera; enseña lo que diga. Con larga:TEXTO, espera hasta un minuto en vez de 12 segundos, o los
+                       que diga la variable LARGA
     lanza:TEXTO        la lanza y sigue. Lo que diga queda en RAM:dice
     lee:RUTA           enseña un fichero de allí
-    pon:FICHERO=RUTA   deja allí uno de aquí
+    pon:FICHERO=RUTA   deja allí uno de aquí, y trae:RUTA=FICHERO, al revés
     foto:X.png  espera:SEGUNDOS  teclas:a,ret,ctrl-f...  graba:X.wav  para
     raton:DX,DY        mueve el ratón eso, desde donde esté, poco a poco para que el sistema no lo acelere
     boton:N (1 izquierdo, 2 central, 4 derecho, 0 suelta)
     rueda:N
 
 La máquina se arranca con las mismas variables que pruebas/maquina.py."""
+import os
 import shutil
 import signal
 import socket
@@ -79,7 +81,7 @@ def main():
             for p in pasos:
                 que, _, x = p.partition(":")
                 if que in ("orden", "larga"):
-                    r = m.run(x, 60 if que == "larga" else 12)
+                    r = m.run(x, int(os.environ.get("LARGA", 60)) if que == "larga" else 12)
                     print(f"{x} -> {r[0]}\n{r[1][-3000:]}")
                 elif que == "lanza":
                     # (cada una en su fichero: el de una que sigue en marcha está ocupado)
@@ -92,6 +94,11 @@ def main():
                 elif que == "pon":
                     de, _, a = x.partition("=")
                     print("pon ->", m.put(a, Path(de).read_bytes()))
+                elif que == "trae":
+                    de, _, a = x.rpartition("=")
+                    d = m.get(de)
+                    print("trae ->", None if d is None else len(d))
+                    Path(a).write_bytes(d or b"")
                 elif que == "foto":
                     monitor(tmp, f"screendump {tmp}/foto.ppm", 3)
                     time.sleep(0.5)

@@ -6,16 +6,20 @@ Amiga, SID, AY, NSF, SPC, VGM y muchos más. Es el mismo Chipnotik de
 Linux, llevado a PowerPC.
 
 ESTA VERSIÓN SOLO SE HA PROBADO EN UN EMULADOR (@PROBADO@).
-En una máquina de verdad no la ha probado nadie todavía. Si la pruebas,
-cuenta cómo va en https://github.com/FreeMEM/chipnotik-ppc/issues
+De la anterior hay noticia de una Sam460 con AmigaOS 4: funciona, pero la
+música de Dreamcast, que es de la que más pide, no le da tiempo a tocarla.
+Si la pruebas, cuenta cómo va en
+https://github.com/FreeMEM/chipnotik-ppc/issues
 
 Hace falta
 ----------
 
 @NECESITA@
-- AHI, para el sonido, con la unidad 0 puesta.
+- AHI, para el sonido, con la unidad 0 puesta. En las preferencias del
+  programa se puede elegir otra.
 - Una pantalla de 24 o 32 bits de color.
-- Para la música de la web: conexión a internet y @CIFRADO@.
+- Para la música de la web: conexión a internet y
+  @CIFRADO@.
 
 Instalar
 --------
@@ -37,23 +41,34 @@ de los lados saltan diez segundos. F11 llena la pantalla.
 Con Mayús, las flechas de los lados cambian de canción dentro del fichero.
 Con Control, las de los lados cambian de fichero y las otras, el volumen.
 
-  Control+E  pasa a la música de la web, o vuelve
+  Control+E  cambia entre "Buscar" y "Tu biblioteca"
   Control+O  elige otra carpeta
-  Control+F  la marca como favorita
+  Control+F  la añade a favoritas, y Control+L, a una lista
   Control+K  enseña la cola, y Control+N añade a ella la elegida
   Control+S  al azar         Control+R  repite
-  Control+Q  sale
+  Control+,  preferencias    Control+Q  sale
 
 La música de la web
 -------------------
 
 La lista es la de https://chipnotik.freemem.space y las canciones bajan de
-Modland. Lo que escuchas se guarda en el cajón "de la web", dentro del de tu
-música. La conexión va cifrada y se comprueba con quién se habla: si el
-reloj del ordenador no va bien, no conecta, y lo dice.
+Modland. La lista sale sola: escribir solo hace falta para buscar. Lo que
+escuchas se guarda en el cajón "de la web", dentro del de tu música. La
+conexión va cifrada y se comprueba con quién se habla: si el reloj del
+ordenador no va bien, no conecta, y lo dice.
 
 Al medio minuto de escuchar una canción de la web se le dice a la web cuál
-es, sin decir quién eres. De lo que hay en tu cajón no se dice nada.
+es, sin decir quién eres. Se puede quitar en las preferencias. De lo que
+hay en tu cajón no se dice nada.
+
+Tus listas y tu cuenta
+----------------------
+
+"Tu biblioteca" tiene tus favoritas y tus listas, con canciones de la web y
+de tu cajón. Todo eso funciona sin cuenta. Si te haces una en la web y la
+conectas, las tendrás también allí y en tus otros ordenadores. Se hace en el
+navegador: el programa no te pide la contraseña, y guarda una llave en
+ENVARC:Chipnotik. Puedes quitársela desde la web cuando quieras.
 
 Desde el Shell y desde otros programas
 --------------------------------------

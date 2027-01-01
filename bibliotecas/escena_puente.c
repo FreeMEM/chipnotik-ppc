@@ -20,6 +20,7 @@ int32_t pacto_escena_mira(PactoEscena *e, double *d);
 
 #define __USE_INLINE__
 #include <dos/dos.h>
+#include <dos/dostags.h>
 #include <libraries/openurl.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
@@ -41,14 +42,33 @@ void pacto_a_latin(const uint8_t *s, char *d, size_t n);  // en bibliotecas/sdl_
 
 const uint8_t *pacto_red_casa(void);                     // en bibliotecas/red_puente.c
 
-// Al navegador solo va una dirección de la web de Chipnotik, y con lo justo: letras, números, guiones y barras detrás.
+// Al navegador solo va una dirección de la web de Chipnotik, y con lo justo detrás.
 static bool es_de_casa(const char *u) {
     const char *c = (const char *)pacto_red_casa();
     size_t n = strlen(c);
-    if (strncmp(u, c, n) || u[n] != '/' || strlen(u) > 400) return false;
-    for (u += n; *u; u++) if (!((*u >= 'a' && *u <= 'z') || (*u >= '0' && *u <= '9') || *u == '-' || *u == '/')) return false;
-    return true;
+    return !strncmp(u, c, n) && strlen(u) <= 400 && pagina_vale(u + n);
 }
+
+#ifdef __amigaos4__
+// El "URL:" del sistema: abrir un fichero con ese nombre lanza el navegador. Puede preguntar antes con cuál, y hasta que se contesta no
+// vuelve: lo abre otro proceso, para que aquí siga la música. `u` ya se ha mirado: no lleva nada que signifique algo en un Shell.
+static bool navega_url(const char *u) {
+    char o[460] = "C:Type >NIL: \"URL:";
+    struct DosList *l = LockDosList(LDF_DEVICES | LDF_READ);
+    bool hay = FindDosEntry(l, "URL", LDF_DEVICES) != NULL;
+    BPTR de, a;
+    UnLockDosList(LDF_DEVICES | LDF_READ);
+    if (!hay) return false;
+    strcat(o, u);
+    strcat(o, "\"");
+    de = Open("NIL:", MODE_OLDFILE);
+    a = Open("NIL:", MODE_NEWFILE);
+    if (de && a && SystemTags(o, SYS_Input, de, SYS_Output, a, SYS_Asynch, TRUE, NP_Name, "Chipnotik: navegador", TAG_DONE) != -1) return true;
+    if (de) Close(de);
+    if (a) Close(a);
+    return false;
+}
+#endif
 
 static bool navega(const char *u) {
     bool bien = false;
@@ -56,15 +76,7 @@ static bool navega(const char *u) {
 #ifdef __amigaos4__
     struct OpenURLIFace *IOpenURL = OpenURLBase ? (struct OpenURLIFace *)GetInterface(OpenURLBase, "main", 1, NULL) : NULL;
     if (IOpenURL) { bien = URL_OpenA((STRPTR)u, NULL); DropInterface((struct Interface *)IOpenURL); }
-    if (!bien) {
-        // Sin ella, el "URL:" del sistema: abrir un fichero con ese nombre lanza el navegador.
-        char r[420] = "URL:";
-        APTR antes = SetProcWindow((APTR)-1);            // (si no hay URL:, que no pida un disco)
-        BPTR f;
-        strcat(r, u);
-        if ((f = Open(r, MODE_OLDFILE))) { Close(f); bien = true; }
-        SetProcWindow(antes);
-    }
+    if (!bien) bien = navega_url(u);
 #else
     if (OpenURLBase) bien = URL_OpenA((STRPTR)u, NULL);
 #endif

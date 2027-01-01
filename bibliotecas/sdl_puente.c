@@ -38,6 +38,10 @@ int32_t pacto_sdl_pendientes(SDL_AudioStream *a);
 bool pacto_sdl_marcha(SDL_AudioStream *a, bool si);
 bool SDL_SetAudioStreamGain(SDL_AudioStream *a, float g);
 bool SDL_ClearAudioStream(SDL_AudioStream *a);
+// Por qué unidad de AHI suena, y pasarse a otra. Para bibliotecas/sistema_puente.c
+bool pacto_sdl_pon_unidad(int unidad);
+int pacto_sdl_unidad(void);
+int pacto_sistema_unidad(void);                          // la que se eligió la última vez
 
 #if defined(__amigaos4__) || defined(__MORPHOS__)
 
@@ -657,7 +661,9 @@ struct SDL_AudioStream {
     uint32_t suena;                                      // sus muestras, o 0 si no suena ninguno
     float gana;
     bool marcha, corta, tira, acaba;                     // lo que se le pide: sonar, soltar lo encargado, vaciar y salir
-    bool abierto;                                        // el proceso ha podido abrir AHI
+    bool cambia;                                         // y pasarse a la unidad `pedida`
+    int unidad, pedida;                                  // la de AHI que suena, y la que se quiere
+    bool abierto;                                        // el proceso tiene AHI abierto
     int32_t frecuencia, canales;
     struct Task *el, *yo;                                // el proceso y quien lo ha creado
     BYTE respuesta;                                      // la señal con la que contesta
@@ -665,16 +671,8 @@ struct SDL_AudioStream {
 
 typedef struct Encargo { struct AHIRequest *pide; int16_t *lleva; uint32_t n; } Encargo;
 
-static void encarga(SDL_AudioStream *a, Encargo *e, Encargo *antes) {
-    uint32_t n = a->escrito - a->tomado, i;
+static void pon_encargo(SDL_AudioStream *a, Encargo *e, uint32_t n, Encargo *antes) {
     struct AHIRequest *q = e->pide;
-    if (n > (uint32_t)(TROZO * a->canales)) n = TROZO * a->canales;
-    for (i = 0; i < n; i++) {
-        float x = a->cola[(a->tomado + i) & (CABEN - 1)] * a->gana;
-        e->lleva[i] = x > 32767.0f ? 32767 : x < -32768.0f ? -32768 : (int16_t)x;
-    }
-    a->tomado += n;
-    e->n = n;
     q->ahir_Std.io_Message.mn_Node.ln_Pri = 0;
     q->ahir_Std.io_Command = CMD_WRITE;
     q->ahir_Std.io_Data = e->lleva;
@@ -686,34 +684,86 @@ static void encarga(SDL_AudioStream *a, Encargo *e, Encargo *antes) {
     q->ahir_Position = 0x8000;
     q->ahir_Link = antes ? antes->pide : NULL;
     SendIO((struct IORequest *)q);
+}
+
+static void encarga(SDL_AudioStream *a, Encargo *e, Encargo *antes) {
+    uint32_t n = a->escrito - a->tomado, i;
+    if (n > (uint32_t)(TROZO * a->canales)) n = TROZO * a->canales;
+    for (i = 0; i < n; i++) {
+        float x = a->cola[(a->tomado + i) & (CABEN - 1)] * a->gana;
+        e->lleva[i] = x > 32767.0f ? 32767 : x < -32768.0f ? -32768 : (int16_t)x;
+    }
+    a->tomado += n;
+    e->n = n;
+    pon_encargo(a, e, n, antes);
     if (!antes) { a->desde = micros(); a->suena = n; }
+}
+
+// ¿Suena? Una unidad con un modo que no está, o sin sus auriculares, se deja abrir y falla luego, al mandarle algo. Se le manda un
+// poco de silencio, y se le da un segundo.
+static bool suena_unidad(SDL_AudioStream *a, Encargo *e) {
+    struct AHIRequest *q = e->pide;
+    uint32_t i;
+    for (i = 0; i < 512; i++) e->lleva[i] = 0;
+    pon_encargo(a, e, 512, NULL);
+    for (i = 0; i < 50 && !CheckIO((struct IORequest *)q); i++) Delay(1);
+    if (i == 50) AbortIO((struct IORequest *)q);
+    return !WaitIO((struct IORequest *)q);
+}
+
+// Abre AHI con esa unidad para los dos encargos.
+static bool abre_unidad(Encargo *e, int unidad) {
+    e[0].pide->ahir_Version = 4;
+    if (OpenDevice(AHINAME, (ULONG)unidad, (struct IORequest *)e[0].pide, 0)) return false;
+    e[1].pide->ahir_Std.io_Device = e[0].pide->ahir_Std.io_Device;
+    e[1].pide->ahir_Std.io_Unit = e[0].pide->ahir_Std.io_Unit;
+    e[1].pide->ahir_Version = 4;
+    return true;
+}
+
+// Lo mismo, pero solo si suena.
+static bool abre_y_suena(SDL_AudioStream *a, Encargo *e, int unidad) {
+    if (!abre_unidad(e, unidad)) return false;
+    if (suena_unidad(a, e)) return true;
+    CloseDevice((struct IORequest *)e[0].pide);
+    return false;
+}
+
+// Se pasa a la unidad `pedida`, sin nada encargado. Primero se cierra la que hay: las dos pueden ser de la misma tarjeta. Si la otra no
+// se abre, vuelve a esta o, si tampoco, a la de siempre. Sin ninguna no suena, pero se puede elegir otra.
+static void cambia_unidad(SDL_AudioStream *a, Encargo *e) {
+    int antes = a->unidad;
+    if (a->abierto && a->pedida == antes) return;
+    if (a->abierto) CloseDevice((struct IORequest *)e[0].pide);
+    a->abierto = abre_y_suena(a, e, a->unidad = a->pedida) || abre_unidad(e, a->unidad = antes) || abre_unidad(e, a->unidad = AHI_DEFAULT_UNIT);
 }
 
 static void alimenta(SDL_AudioStream *a) {
     struct MsgPort *p = CreateMsgPort();
     Encargo e[2] = { { NULL, NULL, 0 }, { NULL, NULL, 0 } };
     int primero = 0, fuera = 0, i;
-    bool abierto = false, acaba = false;
+    bool abierto = false, acaba = false;                 // (`abierto`, al empezar)
     if (p) for (i = 0; i < 2; i++) {
         e[i].pide = (struct AHIRequest *)CreateIORequest(p, sizeof(struct AHIRequest));
         e[i].lleva = AllocVec(TROZO * 2 * sizeof(int16_t), MEMF_PUBLIC);
     }
     if (p && e[0].pide && e[1].pide && e[0].lleva && e[1].lleva) {
-        e[0].pide->ahir_Version = 4;
-        abierto = !OpenDevice(AHINAME, AHI_DEFAULT_UNIT, (struct IORequest *)e[0].pide, 0);
-        e[1].pide->ahir_Std.io_Device = e[0].pide->ahir_Std.io_Device;
-        e[1].pide->ahir_Std.io_Unit = e[0].pide->ahir_Std.io_Unit;
-        e[1].pide->ahir_Version = 4;
+        // La elegida la última vez y, si no suena, la de siempre. A esa no se le pide que suene ya: puede tenerla otro programa. Si ni
+        // se abre, la primera que suene de las demás: sin sonido el programa no arranca, y no se podría elegir otra.
+        abierto = (a->pedida != AHI_DEFAULT_UNIT && abre_y_suena(a, e, a->unidad = a->pedida)) || abre_unidad(e, a->unidad = AHI_DEFAULT_UNIT);
+        for (i = 1; i < 4 && !abierto; i++) abierto = abre_y_suena(a, e, a->unidad = i);
     }
     // Si no se abre, contesta al acabar: dos avisos seguidos podrían llegar como uno.
     a->abierto = abierto;
     if (abierto) Signal(a->yo, 1UL << a->respuesta);
     while (abierto && !acaba) {
         bool contesta;
+        int mudos = 0;                                   // encargos que han fallado
         Wait(AVISO | 1UL << p->mp_SigBit);
         ObtainSemaphore(&a->cerrojo);
         while (fuera && CheckIO((struct IORequest *)e[primero].pide)) {
-            WaitIO((struct IORequest *)e[primero].pide);
+            // Si falla sin sonar (unos auriculares que se han ido), la canción sigue a su paso, callada, y no de golpe.
+            if (WaitIO((struct IORequest *)e[primero].pide) && (micros() - a->desde) * a->frecuencia / 1000000 * a->canales < e[primero].n / 2) mudos++;
             a->sonado += e[primero].n;
             primero ^= 1;
             fuera--;
@@ -734,17 +784,19 @@ static void alimenta(SDL_AudioStream *a) {
             a->tomado = a->sonado;
             a->suena = 0;
             if (a->tira) a->escrito = a->tomado = a->sonado;
-            a->corta = a->tira = false;
+            if (a->cambia) cambia_unidad(a, e);
+            a->corta = a->tira = a->cambia = false;
             acaba = a->acaba;
         }
-        while (!acaba && a->marcha && fuera < 2 && a->escrito != a->tomado) {
+        while (!acaba && a->abierto && a->marcha && fuera < 2 && a->escrito != a->tomado) {
             encarga(a, &e[primero ^ fuera], fuera ? &e[primero] : NULL);
             fuera++;
         }
         ReleaseSemaphore(&a->cerrojo);
         if (contesta && !acaba) Signal(a->yo, 1UL << a->respuesta);
+        if (mudos && !acaba) Delay(mudos * TROZO * 50 / a->frecuencia + 1);
     }
-    if (abierto) CloseDevice((struct IORequest *)e[0].pide);
+    if (a->abierto) CloseDevice((struct IORequest *)e[0].pide);
     for (i = 0; i < 2; i++) {
         if (e[i].pide) DeleteIORequest((struct IORequest *)e[i].pide);
         if (e[i].lleva) FreeVec(e[i].lleva);
@@ -782,6 +834,7 @@ SDL_AudioStream *pacto_sdl_sonido(int32_t frecuencia, int32_t canales) {
     if (sonando || canales < 1 || canales > 2) { error = "solo una salida de sonido, de uno o dos canales"; return NULL; }
     if (!(a = AllocVec(sizeof *a, MEMF_PUBLIC | MEMF_CLEAR))) { error = "no queda memoria"; return NULL; }
     a->frecuencia = frecuencia; a->canales = canales; a->gana = 1.0f;
+    a->pedida = pacto_sistema_unidad();
     a->yo = FindTask(NULL);
     InitSemaphore(&a->cerrojo);
     error = "no queda memoria para el sonido";
@@ -849,6 +902,18 @@ bool pacto_sdl_marcha(SDL_AudioStream *a, bool si) {
     ReleaseSemaphore(&a->cerrojo);
     Signal(a->el, AVISO);
     return true;
+}
+
+int pacto_sdl_unidad(void) { return sonando && sonando->abierto ? sonando->unidad : -1; }
+
+// Lo que hay en la cola no se pierde: sigue por la otra. Da falso si no se ha podido.
+bool pacto_sdl_pon_unidad(int unidad) {
+    SDL_AudioStream *a = sonando;
+    if (!a || !a->el) return false;
+    a->pedida = unidad;
+    a->cambia = true;
+    corta(a, a->marcha, false, false);
+    return a->abierto && a->unidad == unidad;
 }
 
 bool SDL_SetAudioStreamGain(SDL_AudioStream *a, float g) {

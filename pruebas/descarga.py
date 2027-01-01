@@ -16,7 +16,8 @@ import time
 from pathlib import Path
 
 R = Path(__file__).resolve().parent.parent
-BIEN, NO_ESTA, FALLA = 1, 2, 3
+BIEN, NO_ESTA, FALLA, NO_VALE, NIEGA, CALMA = 1, 2, 3, 4, 5, 6
+LLAVE = "abcdefghijklmnopqrstuvwxyz0123456789ABCD"
 
 
 def openssl(*a):
@@ -65,6 +66,11 @@ class Servidor:
                     if not x:
                         break
                     d += x
+                cab, _, cuerpo = d.partition(b"\r\n\r\n")
+                falta = next((int(x[15:]) for x in cab.split(b"\r\n") if x.lower().startswith(b"content-length:")), 0) - len(cuerpo)
+                while falta > 0 and (x := k.recv(4096)):
+                    d += x
+                    falta -= len(x)
                 self.pedido.append(d)
                 r = self.otras.pop(0) if self.otras else self.contesta
                 for i in range(0, len(r), self.trozo or max(len(r), 1)):
@@ -93,16 +99,17 @@ def main():
         certificados(t)
         mal = hechas = 0
 
-        def prueba(que, espera, da, contesta=b"", url="https://localhost:{}/x", tope=1000, dice="", con_ca=True, http=False, reloj=(), **mas):
+        def prueba(que, espera, da, contesta=b"", url="https://localhost:{}/x", tope=1000, dice="", con_ca=True, http=False, reloj=(), llave=None, cuerpo=None, quien=None, **mas):
             nonlocal mal, hechas
             cert = mas.pop("cert", "bueno")
             s = Servidor(contesta, None if http else t / cert, **mas)
             r = subprocess.run([exe, url.format(s.puerto), str(tope), *(["http"] if http else [])], capture_output=True, timeout=90,
-                               env={**os.environ, **dict(reloj), "SSL_CERT_FILE": str(t / "ca.pem") if con_ca else "/nada", "SSL_CERT_DIR": "/nada"})
+                               env={**os.environ, **dict(reloj), "SSL_CERT_FILE": str(t / "ca.pem") if con_ca else "/nada", "SSL_CERT_DIR": "/nada",
+                                    **({"LLAVE": llave} if llave is not None else {}), **({"CUERPO": cuerpo} if cuerpo is not None else {}), **({"QUIEN": quien} if quien else {})})
             s.cierra()
             hechas += 1
             motivo = r.stderr.decode("utf-8", "replace")
-            vale = r.returncode == espera if espera else r.returncode in (1, 2, 3)
+            vale = r.returncode == espera if espera else r.returncode in (1, 2, 3, 4, 5, 6)
             if not vale or (da is not None and r.stdout != da) or dice not in motivo or (espera == FALLA and not motivo):
                 mal += 1
                 print(f"MAL  {que}: da {r.returncode}, {r.stdout[:60]!r}, {motivo[-600:]!r}")
@@ -130,8 +137,8 @@ def main():
         prueba("de otra máquina", FALLA, b"", ok, cert="otro", dice="no es localhost")
         prueba("caducado", FALLA, b"", ok, cert="viejo", dice="reloj")
         prueba("de mañana", FALLA, b"", ok, cert="futuro", dice="reloj")
-        prueba("firmado por nadie", FALLA, b"", ok, cert="suelto", dice="No puedo comprobar")
-        prueba("sin autoridades", FALLA, b"", ok, con_ca=False, dice="No puedo comprobar")
+        prueba("firmado por nadie", FALLA, b"", ok, cert="suelto", dice="no sé si es")
+        prueba("sin autoridades", FALLA, b"", ok, con_ca=False, dice="no sé si es")
         s = prueba("no se le pide nada a quien no es", FALLA, b"", ok, cert="otro")
         assert not any(s.pedido), s.pedido
         # Cortadas, o que mienten
@@ -156,6 +163,62 @@ def main():
             prueba(u[:40], FALLA, b"", ok, url=u, dice="no vale")
         for u in ("//otra.example/x", "https://a b/", "javascript:x", "", "https://localhost:{}@x/"):
             prueba(f"mandado a {u!r}", FALLA, b"", b"HTTP/1.1 301 Moved\r\nLocation: " + u.encode() + b"\r\nContent-Length: 0\r\n\r\n")
+        # La cuenta: la llave, en su cabecera y a nadie más
+        s = prueba("con llave", BIEN, b"hola", ok, llave=LLAVE)
+        assert s.pedido[0].startswith(b"GET /x HTTP/1.1\r\n") and s.pedido[0].count(b"\r\nAuthorization: Bearer " + LLAVE.encode() + b"\r\n") == 1 and s.pedido[0].endswith(b"\r\n\r\n"), s.pedido
+        s = prueba("sin llave no hay cabecera", BIEN, b"hola", ok)
+        assert b"Authorization" not in s.pedido[0] and b"Content-" not in s.pedido[0], s.pedido
+        for cuerpo in ("", "que=morphos", "titulo=" + "%C3%B1" * 2000):
+            s = prueba(f"mandando {len(cuerpo)}", BIEN, b"hola", ok, llave=LLAVE, cuerpo=cuerpo)
+            cab, _, llega = s.pedido[0].partition(b"\r\n\r\n")
+            assert cab.startswith(b"POST /x HTTP/1.1\r\n") and f"\r\nContent-Length: {len(cuerpo)}".encode() in cab and b"\r\nContent-Type: application/x-www-form-urlencoded\r\n" in cab and llega == cuerpo.encode(), s.pedido
+        prueba("la llave ya no vale", NO_VALE, b"", b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 3\r\n\r\nno.", llave=LLAVE, dice="ya no reconoce")
+        prueba("no está, con llave", NO_ESTA, b"", b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", llave=LLAVE)
+        # Que no, o que con más calma
+        for que in (400, 403, 410, 422, 451):
+            prueba(f"un {que}", NIEGA, b"", f"HTTP/1.1 {que} X\r\nContent-Length: 3\r\n\r\nno.".encode(), dice="dice que no")
+        prueba("un 500", FALLA, b"", b"HTTP/1.1 500 X\r\nContent-Length: 3\r\n\r\nno.", dice="no puede atender")
+        hoy = b"Date: Fri, 01 Jan 2027 12:30:00 GMT\r\n"
+        for que, cab, segundos in (("sin decir cuánto", b"", 0), ("en segundos", b"Retry-After: 90\r\n", 90), ("con espacios", b"retry-after:  90  \r\n", 90),
+                                   ("una barbaridad", b"Retry-After: " + b"9" * 400 + b"\r\n", 86400), ("negativo", b"Retry-After: -5\r\n", 0), ("vacío", b"Retry-After:\r\n", 0),
+                                   ("con letras", b"Retry-After: manzana\r\n", 0), ("mezclado", b"Retry-After: 90x\r\n", 0),
+                                   ("una fecha", b"Retry-After: Fri, 01 Jan 2027 12:40:05 GMT\r\n" + hoy, 605), ("una fecha, del revés", hoy + b"Retry-After: Fri, 01 Jan 2027 12:40:05 GMT\r\n", 605),
+                                   ("de un mes a otro", b"Date: Sun, 29 Feb 2032 23:59:00 GMT\r\nRetry-After: Mon, 01 Mar 2032 00:01:00 GMT\r\n", 120),
+                                   ("de un año a otro", b"Date: Thu, 31 Dec 2026 23:59:59 GMT\r\nRetry-After: Fri, 01 Jan 2027 00:00:09 GMT\r\n", 10),
+                                   ("una fecha pasada", b"Retry-After: Fri, 01 Jan 2027 12:20:00 GMT\r\n" + hoy, 0), ("una fecha lejana", b"Retry-After: Fri, 01 Jan 2100 12:20:00 GMT\r\n" + hoy, 86400),
+                                   ("una fecha sola", b"Retry-After: Fri, 01 Jan 2027 12:40:00 GMT\r\n", 0), ("una fecha rara", b"Retry-After: Fri, 41 Xxx 2027 12:40:00 GMT\r\n" + hoy, 0)):
+            for n in (429, 503):
+                prueba(f"{n}, {que}", CALMA, b"", b"HTTP/1.1 %d X\r\n" % n + cab + b"Content-Length: 0\r\n\r\n", dice=f"más tarde ({segundos})")
+        prueba("calma, aunque mande de más", CALMA, b"", b"HTTP/1.1 429 X\r\nRetry-After: 90\r\nContent-Length: 5000\r\n\r\n" + b"x" * 5000, dice="(90)")
+        prueba("calma, y se corta", CALMA, b"", b"HTTP/1.1 429 X\r\nRetry-After: 90\r\n", corta=True, dice="(90)")
+        prueba("calma, con una cabecera que no vale", CALMA, b"", b"HTTP/1.1 503 X\r\nContent-Length: z\r\n\r\n", dice="más tarde")
+        s = prueba("con otro nombre", BIEN, b"hola", ok, quien="Chipnotik (MorphOS; +https://chipnotik.freemem.space)")
+        assert b"\r\nUser-Agent: Chipnotik (MorphOS; +https://chipnotik.freemem.space)\r\n" in s.pedido[0], s.pedido
+        for que in (301, 302, 303, 307, 308):
+            otro = Servidor(ok, t / "bueno")
+            for con in ({"llave": LLAVE}, {"cuerpo": "a=b"}, {"llave": LLAVE, "cuerpo": ""}):
+                for a in ("/y", f"https://localhost:{otro.puerto}/y"):
+                    s = prueba(f"{que} con {'y'.join(con)} a {a[:9]}", FALLA, b"", f"HTTP/1.1 {que} X\r\nLocation: {a}\r\nContent-Length: 0\r\n\r\n".encode(), **con)
+                    assert len(s.pedido) == 1 and not otro.pedido, "ha seguido el desvío"
+            otro.cierra()
+        s = prueba("la llave, a quien no es", FALLA, b"", ok, cert="otro", llave=LLAVE, cuerpo="a=b")
+        assert not any(s.pedido), s.pedido
+        for mala in ("", "corta", "a" * 19, "a" * 81, LLAVE + "\r\nX: y", LLAVE + " ", "ñ" * 20, "a-b" * 10):
+            s = prueba(f"llave {mala[:12]!r}", FALLA, b"", ok, llave=mala, dice="no vale")
+            assert not s.pedido, s.pedido
+        for justa in ("a" * 20, "a" * 80):
+            prueba(f"llave de {len(justa)}", BIEN, b"hola", ok, llave=justa)
+        s = prueba("un camino largo y llave", BIEN, b"hola", ok, url="https://localhost:{}/" + "a" * 2390, llave="a" * 80, cuerpo="b" * 16384)
+        prueba("mandar demasiado", FALLA, b"", ok, cuerpo="b" * 16385, dice="no vale")
+        # Lo que se abre en el navegador
+        for vale, caminos in ((True, ("/", "/demo/123", "/conectar", "/conectar?codigo=ABCD-EFGH", "/conectar?codigo=AB12")),
+                              (False, ("", "x", "/a?b", "/A", "/conectar?codigo=", "/conectar?codigo=abcd-efgh", "/conectar?codigo=ABCD-EFGH&x=1", "/conectar?codigo=ABCD EFGH", "/conectar?codigo=ABCDEFGHIJKLM",
+                                       "/conectar?codigo=ABCD\"", "/conectar?que=ABCD", "/.." , "/ñ", "/" + "a" * 400))):
+            for c in caminos:
+                hechas += 1
+                if (subprocess.run([exe, "pagina", c]).returncode == 0) != vale:
+                    mal += 1
+                    print(f"MAL  página {c[:60]!r}")
         # Estropeadas al azar: lo que sea menos caerse
         r = random.Random(1)
         base = [ok, b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nX: y\r\n\r\n4\r\nhola\r\nb\r\n que tal es \r\n0\r\n\r\n", b"HTTP/1.1 302 Found\r\nLocation: /y\r\nContent-Length: 0\r\n\r\n"]
@@ -171,7 +234,7 @@ def main():
                 else:
                     b[q:q] = bytes(b[q:q + r.randrange(1, 40)])
                 b = b or bytearray(b"x")
-            prueba(f"al azar {i}: {bytes(b)!r}", 0, None, bytes(b), corta=r.random() < 0.3, http=i % 3 > 0, url="http://localhost:{}/x" if i % 3 else "https://localhost:{}/x")
+            prueba(f"al azar {i}: {bytes(b)!r}", 0, None, bytes(b), corta=r.random() < 0.3, llave=LLAVE if i % 2 else None, cuerpo="a=b" if i % 4 > 1 else None, http=i % 3 > 0, url="http://localhost:{}/x" if i % 3 else "https://localhost:{}/x")
         print(f"{hechas} respuestas, {mal} mal")
         return 1 if mal else 0
 

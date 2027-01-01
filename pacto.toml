@@ -3,7 +3,7 @@
 
 [biblioteca.sdl3]
 nivel = "c"
-trozos = ["bibliotecas/sdl_puente.c"]
+trozos = ["bibliotecas/sdl_puente.c", "bibliotecas/sistema_puente.c"]
 motivo = "La ventana, el teclado y el sonido de cada sistema, hablando con Intuition y AHI. Aquí no hay SDL, pese al nombre."
 
 [biblioteca.sqlite3]
@@ -41,7 +41,7 @@ motivo = "Un hueco: aquí no hay D-Bus. En su sitio está el puerto ARexx."
 
 [biblioteca.libcurl]
 nivel = "c"
-trozos = ["bibliotecas/red_puente.c", "bibliotecas/descarga.c", "bibliotecas/escena_puente.c"]
+trozos = ["bibliotecas/red_puente.c", "bibliotecas/descarga.c", "bibliotecas/freno.c", "bibliotecas/escena_puente.c"]
 motivo = "La conexión con la web, con el cifrado de cada sistema: AmiSSL en AmigaOS 4 y la OpenSSL de MorphOS. Aquí no hay curl."
 [biblioteca.libcurl.morphos]
 libs = ["-lssl_sharedext", "-lcrypto_sharedext"]
