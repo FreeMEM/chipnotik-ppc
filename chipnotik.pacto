@@ -2,13 +2,16 @@ module chipnotik level 1
 
 use bibliotecas.amiga
 use bibliotecas.sdl
+use bibliotecas.sqlite.{Db}
 use ventana.arexx
 use ventana.lienzo
 use ventana.retro
+use ventana.retro.{App}
 use ventana.estilo
 
-// Chipnotik en AmigaOS 4 y MorphOS. Es el principal del de siempre, con dos cosas de aquí: el puerto ARexx en el sitio del mando del
-// escritorio, y los avisos de la web y de los vídeos, que cuentan lo que pasa en estos sistemas. Al construir ocupa el sitio del suyo.
+// Chipnotik en AmigaOS 4 y MorphOS. Es el principal del de siempre, con tres cosas de aquí: el puerto ARexx en el sitio del mando del
+// escritorio; los avisos de la web y de los vídeos, que cuentan lo que pasa en estos sistemas; y que el sonido va antes que la ventana y
+// que todo lo demás, porque el procesador puede no dar para tanto. Al construir ocupa el sitio del suyo.
 // Lo lanza lanzador.c, con la carpeta de la música.
 
 /// Por qué no va la red, si la ventana solo sabe que no contesta, y qué ha pasado con un vídeo.
@@ -20,6 +23,40 @@ fn aviso_de_aqui(aviso: ref Text, motivo: ref Text) -> Text effects { alloc } {
     }
     if motivo != "" and (aviso.contains("no contesta") or aviso.starts_with("No puedo conectarme")) { return motivo.copy(); }
     aviso.copy()
+}
+
+/// La que suena, con su número dentro del fichero; "" si ninguna.
+fn la_que_suena(a: ref App) -> Text effects { alloc } {
+    if a.sonando.len() > 0 and a.actual.len() > 0 { a.actual[0].ruta + ":" + a.sonando[0].c.cual.to_text() } else { "" }
+}
+
+/// Da de comer al sonido. Chipnotik aprovecha para medir lo fuerte que suena y buscar cuánto dura, que cuesta tanto como tocar. Si la
+/// cola va corta, eso se aparta hasta que haya sonido de sobra: lo primero es que no se corte.
+fn alimenta(a: mut App, leer: ref Key[FsRead], s: ref sdl.Sonido, db: ref Db) effects { par, extern, alloc, clock.read, fs.read, fs.write } {
+    let suena = la_que_suena(ref a);
+    if suena == "" or a.sonando[0].pos == 0 or sdl.pendientes(ref s) >= 4800 { retro.alimenta(mut a, ref leer, ref s, ref db); return (); }
+    match a.mide.pop() {
+        // Si entre tanto ha empezado otra, lo apartado ya no vale.
+        Some(x) => { sin_buscar(mut a, ref leer, ref s, ref db); if a.mide.len() == 0 and la_que_suena(ref a) == suena { a.mide.push(x); } },
+        None => { sin_buscar(mut a, ref leer, ref s, ref db); },
+    }
+}
+
+fn sin_buscar(a: mut App, leer: ref Key[FsRead], s: ref sdl.Sonido, db: ref Db) effects { par, extern, alloc, clock.read, fs.read, fs.write } {
+    let suena = la_que_suena(ref a);
+    match a.vueltas.pop() {
+        Some(x) => { retro.alimenta(mut a, ref leer, ref s, ref db); if a.vueltas.len() == 0 and la_que_suena(ref a) == suena { a.vueltas.push(x); } },
+        None => { retro.alimenta(mut a, ref leer, ref s, ref db); },
+    }
+}
+
+/// Cada cuántos milisegundos se pinta. Sesenta cuadros por segundo como mucho mientras alguien la maneja o hay algo que preparar; si solo
+/// suena, treinta. Pero estas máquinas pueden tardar en pintar más que en tocar: ni la mitad del tiempo se va en la ventana mientras se
+/// maneja, ni más de la cuarta parte si solo suena. Y si el sonido se ha quedado corto hace poco, lo justo para ver que se mueve.
+fn cada_cuanto(se_maneja: Bool, cuesta: U64, justo: Bool) -> U64 {
+    let base: U64 = if se_maneja { 16 } else { if justo { 250 } else { 33 } };
+    let sale = if se_maneja { cuesta * 2 } else { cuesta * 4 };
+    if sale > 500 { 500 } else { if sale > base { sale } else { base } }
 }
 
 fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo: Key[Clock]) -> Result[(), Text] effects { par, extern, console.print, alloc, clock.read, fs.read, fs.write } {
@@ -37,6 +74,9 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
     let mut cambia = true;
     let mut pintado: U64 = 0;
     let mut tocada: U64 = 0;
+    // Lo que cuesta pintar, en milisegundos, y cuándo se quedó el sonido sin nada en la cola.
+    let mut cuesta: U64 = 0;
+    let mut corto: U64 = 0;
     while not a.acaba {
         // Sin nada que mover en la ventana, se espera a que pase algo.
         let visible = sdl.se_ve(ref v);
@@ -44,11 +84,14 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
         se_veia = visible;
         let m = sdl.tamano(ref v);
         if m[0] != l.an or m[1] != l.al { if m[0] > 0 and m[1] > 0 { l = lienzo.nuevo(m[0], m[1]); cambia = true; } }
-        // Sesenta cuadros por segundo como mucho mientras alguien la maneja o hay algo que preparar; si solo suena, treinta.
         let prepara = a.faltan.len() + a.llegan.len() + a.mide.len() + a.vueltas.len() > 0;
-        let ritmo: U64 = if prepara or sdl.ahora() - tocada < 1000 { 16 } else { 33 };
+        let ritmo = cada_cuanto(prepara or sdl.ahora() - tocada < 1000, cuesta, corto > 0 and sdl.ahora() - corto < 3000);
         let van = sdl.ahora() - pintado;
-        let mut espera: I32 = if quieto and not cambia { 100 } else { if visible and van < ritmo { ritmo - van } else { if visible { 0 } else { 15 } } };
+        // Aunque falte para pintar, no se duerme más que eso: hay que dar de comer al sonido.
+        // Y si la cola no se ha llenado es que la máquina no da para más: entonces no se duerme nada.
+        let apurado = a.en_marcha and a.sonando.len() > 0 and sdl.pendientes(ref s) < 4800;
+        let falta = if van < ritmo and not apurado { if ritmo - van < 20 { ritmo - van } else { 20 } } else { 0 };
+        let mut espera: I32 = if quieto and not cambia { 100 } else { if visible { falta } else { 15 } };
         let mut hay = true;
         while hay {
             match sdl.evento(ref v, espera) {
@@ -60,18 +103,23 @@ fn main(salida: Key[Console], leer: Key[FsRead], escribir: Key[FsWrite], tiempo:
         for i in 0..mandos.len() {
             while not a.acaba and arexx.atiende(mut mandos[i], mut a, mut t, ref leer, ref escribir, ref s, ref db, ref v, l.an, l.al) { cambia = true; tocada = sdl.ahora(); }
         }
-        retro.alimenta(mut a, ref leer, ref s, ref db);
+        if a.en_marcha and a.sonando.len() > 0 and a.sonando[0].pos > 0 and sdl.pendientes(ref s) == 0 { corto = sdl.ahora(); }
+        alimenta(mut a, ref leer, ref s, ref db);
         retro.mira(mut a, ref leer, ref s, ref db);
         if retro.mira_web(mut a, ref leer, ref escribir, ref s, ref db) { cambia = true; }
         let que = amiga.motivo_red();
         if que != "" { motivo = que; }
         if a.aviso != "" { a.aviso = aviso_de_aqui(ref a.aviso, ref motivo); }
+        // Lo que dice el sitio de la lista cuando no se ha podido buscar en la web. Con cada fallo llega su motivo, y vale una vez.
+        if a.fallo_web != "" and motivo != "" { a.fallo_web = aviso_de_aqui(ref a.fallo_web, ref motivo); motivo = ""; }
         retro.coloca(mut a, ref v, visible, l.an, l.al);
         if visible and cambia and sdl.ahora() - pintado >= ritmo {
             pintado = sdl.ahora();
             cambia = false;
+            retro.acomoda(mut a, mut t, l.al);
             retro.pinta(mut l, mut t, ref a, sdl.pendientes(ref s));
             let _e = sdl.ensenar(ref v, ref l.px, l.an, l.al);
+            cuesta = (cuesta + sdl.ahora() - pintado) / 2;
         }
         quieto = not retro.web_ocupada(ref a) and a.faltan.len() == 0 and a.llegan.len() == 0 and not (a.en_marcha and a.sonando.len() > 0);
     }

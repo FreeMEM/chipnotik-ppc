@@ -44,6 +44,11 @@ En máquinas emuladas (QEMU, `pegasos2`), manejadas con `pruebas/vivo.py`. **No 
 gráfica ni red puestas; AmigaOS 4, en la misma placa, casi ninguna. Al programa le queda tan poco procesador que no calcula la
 canción a tiempo. Por eso aquí no se puede saber si en un MorphOS de verdad suena bien.
 
+**La ventana cede el paso.** Pintar puede costar aquí más que tocar. Si solo suena una canción, pintar no se lleva más de la cuarta parte
+del tiempo, y si la cola del sonido se ha vaciado hace poco, se pinta cuatro veces por segundo como mucho (`cada_cuanto`, en
+`chipnotik.pacto`). No se ha podido medir cuánto mejora: en el MorphOS emulado la misma prueba da entre 40 y 300 ms callados por segundo,
+según lo cargado que esté el ordenador.
+
 ## Trampas
 
 - AHI admite dos encargos encadenados, uno sonando y otro esperando. Con más, la cadena se rompe. En MorphOS mezcla cada 20 ms: con
