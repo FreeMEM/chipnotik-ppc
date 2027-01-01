@@ -23,7 +23,7 @@ es de la que más pide, no le da tiempo a tocarla. En el MorphOS emulado el soni
 
 ## Qué hace
 
-- Toca los mismos formatos que Chipnotik 0.4.0, y enseña sus ondas y sus patrones. Los MIDI no suenan.
+- Toca los mismos formatos que Chipnotik 0.4.1, y enseña sus ondas y sus patrones. Los MIDI no suenan.
 - Trae la música de [chipnotik.freemem.space](https://chipnotik.freemem.space): se busca, se pulsa y suena. La conexión va cifrada y se
   comprueba con quién se habla ([cómo](docs/WEB.md)).
 - Guarda tus favoritas y tus listas, con canciones de la web y de tu disco. Con una cuenta las tienes también en la web y en tus otros
