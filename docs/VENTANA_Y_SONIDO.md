@@ -51,10 +51,33 @@ cada cosa puede costar aquí tanto como tocar. Por eso, en `chipnotik.pacto`:
 - Pintar no se lleva más de la cuarta parte del tiempo, y cada vez que el sonido se queda corto, la mitad que antes, hasta que suena otra
   canción (`cada_cuanto`).
 
-**Los SID se cortan en los dos emuladores.** QEMU hace a mano las cuentas con decimales de PowerPC, y el SID las usa mucho: cuesta 67 veces
-más que en el ordenador que lo emula, y lo que solo lleva enteros, 7. En AmigaOS 4 emulado, `1942.sid` está callado unos 500 ms de cada
-segundo, y 580 en la 0.3.1. Una máquina de verdad hace esas cuentas con su procesador, así que esto no dice cómo irá allí. Un módulo, un AY,
-un YM o un SAP suenan sin cortes.
+**Cuánto cuesta tocar cada formato.** En millones de instrucciones de PowerPC por cada segundo de música, con una canción de cada uno
+(`pruebas/gasta.sh`, 01/01/2027, sin contar la ventana):
+
+| Formato | Millones | | Formato | Millones |
+|---|---|---|---|---|
+| MOD, S3M, IT, XM | 26 a 36 | | PlayStation (`.minipsf`) | 350 a 380 |
+| YM | 37 | | QSound (`.miniqsf`) | 381 |
+| SAP | 52 | | NES con VRC7 | 405 |
+| KSS | 68 | | X68000 (`.mdx`) | 260 a 430 |
+| Game Boy, Nintendo DS | 83 | | Un `.vgm` con síntesis FM | 520 |
+| PC Engine, Atari ST (`.sndh`) | 100 | | PlayStation 2 | 607 |
+| WonderSwan | 144 | | **SID** | **780 a 845** |
+| AY | 169 | | Nintendo 64 | 880 |
+| Super Nintendo | 290 a 370 | | Saturn | 1120 |
+| Game Boy Advance | 327 | | Dreamcast | 1330 |
+
+Una Sam460 va a unos 1150 millones de ciclos por segundo. Si hiciera una instrucción en cada uno, Dreamcast no le cabría, y un SID se
+llevaría tres cuartas partes. Es una cuenta, no una medida hecha allí. Mientras Chipnotik mide el volumen y busca la duración, además, toca la
+canción otra vez.
+
+**Los SID se cortan en los dos emuladores porque cuestan mucho, no por las cuentas con decimales**, como decía antes este documento: solo son
+el 7 %. En AmigaOS 4 emulado, `1942.sid` está callado unos 500 ms de cada segundo, y 580 en la 0.3.1. En una máquina de verdad puede
+pasar también. Cuatro de cada diez instrucciones se van en `tarda` y `mueve_env`, de `maquinas/sid.pacto`, que es de Chipnotik: `tarda` rehace
+una tabla de 16 números en cada ciclo de cada voz. Un módulo, un AY, un YM o un SAP suenan sin cortes.
+
+Compilar con `-O3` en vez de `-O2`, que es cosa de Pacto, ahorra un 10 % en un SID, entre el 8 y el 12 en ese `.vgm`, PlayStation y X68000, un 4
+en Dreamcast, y nada en Super Nintendo ni en los módulos.
 
 Para medirlo: se graba con `graba:` de `pruebas/vivo.py`. En MorphOS no sirve: la misma prueba da entre 40 y 300 ms callados por segundo,
 según lo cargado que esté el ordenador.
